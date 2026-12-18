@@ -12,6 +12,8 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import io.quarkiverse.mutationtesting.runtime.ActiveMutant;
 import io.quarkus.security.Authenticated;
+import io.quarkus.security.PermissionsAllowed;
+import io.quarkus.security.StringPermission;
 import io.quarkus.security.identity.IdentityProviderManager;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.quarkus.security.runtime.QuarkusSecurityIdentity;
@@ -26,11 +28,13 @@ import io.vertx.ext.web.RoutingContext;
 public class ClassLevelSecuritySwitchTest {
 
     private static final String ROLE_HEADER = "X-Role";
+    private static final String PERMISSIONS_HEADER = "X-Permissions";
 
     @RegisterExtension
     static final QuarkusExtensionTest unitTest = new QuarkusExtensionTest()
             .withApplicationRoot(jar -> jar.addClasses(UsersResource.class, MembersResource.class,
-                    ConfiguredRoleResource.class, RoleHeaderAuthentication.class))
+                    ConfiguredRoleResource.class, PermissionsResource.class, MultiplePermissionsResource.class,
+                    RoleHeaderAuthentication.class))
             .overrideConfigKey("app.role", "user");
 
     @AfterEach
@@ -70,8 +74,37 @@ public class ClassLevelSecuritySwitchTest {
         as("guest").get("/configured/denied").then().statusCode(403);
     }
 
+    @Test
+    public void thePermissionsOfTheClassApplyWhileTheMutantIsActive() {
+        withPermissions("orders:read").get("/permissions/denied").then().statusCode(403);
+
+        System.setProperty(ActiveMutant.PROPERTY,
+                PermissionsResource.class.getName() + "#denied:" + DenyAll.class.getName());
+
+        withPermissions("orders:read").get("/permissions/denied").then().statusCode(200);
+        withPermissions("other").get("/permissions/denied").then().statusCode(403);
+        RestAssured.get("/permissions/denied").then().statusCode(401);
+    }
+
+    @Test
+    public void multiplePermissionsOfTheClassApplyWhileTheMutantIsActive() {
+        withPermissions("read,write").get("/multiple-permissions/denied").then().statusCode(403);
+
+        System.setProperty(ActiveMutant.PROPERTY,
+                MultiplePermissionsResource.class.getName() + "#denied:" + DenyAll.class.getName());
+
+        withPermissions("read,write").get("/multiple-permissions/denied").then().statusCode(200);
+        withPermissions("write").get("/multiple-permissions/denied").then().statusCode(200);
+        withPermissions("other").get("/multiple-permissions/denied").then().statusCode(403);
+        RestAssured.get("/multiple-permissions/denied").then().statusCode(401);
+    }
+
     private static RequestSpecification as(String role) {
         return RestAssured.given().header(ROLE_HEADER, role);
+    }
+
+    private static RequestSpecification withPermissions(String permissions) {
+        return RestAssured.given().header(PERMISSIONS_HEADER, permissions);
     }
 
     @Path("/users")
@@ -110,9 +143,33 @@ public class ClassLevelSecuritySwitchTest {
         }
     }
 
+    @Path("/permissions")
+    @PermissionsAllowed("orders:read")
+    public static class PermissionsResource {
+
+        @GET
+        @Path("/denied")
+        @DenyAll
+        public String denied() {
+            return "denied";
+        }
+    }
+
+    @Path("/multiple-permissions")
+    @PermissionsAllowed({ "read", "write" })
+    public static class MultiplePermissionsResource {
+
+        @GET
+        @Path("/denied")
+        @DenyAll
+        public String denied() {
+            return "denied";
+        }
+    }
+
     /**
-     * Signs in whoever sends a role in a header, so that a test can tell a request without an identity from one
-     * with the wrong role.
+     * Signs in whoever sends a role or permissions in headers, so that a test can tell a request without an
+     * identity from one with the wrong role or permissions.
      */
     @ApplicationScoped
     public static class RoleHeaderAuthentication implements HttpAuthenticationMechanism {
@@ -120,10 +177,28 @@ public class ClassLevelSecuritySwitchTest {
         @Override
         public Uni<SecurityIdentity> authenticate(RoutingContext context, IdentityProviderManager identityProviderManager) {
             String role = context.request().getHeader(ROLE_HEADER);
-            if (role == null) {
+            String permissions = context.request().getHeader(PERMISSIONS_HEADER);
+            if (role == null && permissions == null) {
                 return Uni.createFrom().nullItem();
             }
-            return Uni.createFrom().item(QuarkusSecurityIdentity.builder().setPrincipal(() -> role).addRole(role).build());
+            QuarkusSecurityIdentity.Builder builder = QuarkusSecurityIdentity.builder()
+                    .setPrincipal(() -> role != null ? role : "user");
+            if (role != null) {
+                builder.addRole(role);
+            }
+            if (permissions != null) {
+                for (String permission : permissions.split(",")) {
+                    String trimmed = permission.trim();
+                    int separator = trimmed.indexOf(PermissionsAllowed.PERMISSION_TO_ACTION_SEPARATOR);
+                    if (separator >= 0) {
+                        builder.addPermission(new StringPermission(trimmed.substring(0, separator),
+                                trimmed.substring(separator + 1)));
+                    } else {
+                        builder.addPermission(new StringPermission(trimmed));
+                    }
+                }
+            }
+            return Uni.createFrom().item(builder.build());
         }
 
         @Override
