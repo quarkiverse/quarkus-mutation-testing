@@ -7,10 +7,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
+import org.eclipse.microprofile.config.ConfigProvider;
+
 import io.quarkiverse.mutationtesting.deployment.DevModeMutationRunner.ContinuousTestingSettings;
 import io.quarkiverse.mutationtesting.runtime.Mutant;
 import io.quarkiverse.mutationtesting.runtime.MutationTestingBuildTimeConfig;
 import io.quarkiverse.mutationtesting.runtime.Switchability;
+import io.quarkus.deployment.Capabilities;
+import io.quarkus.deployment.Capability;
 import io.quarkus.deployment.IsLocalDevelopment;
 import io.quarkus.deployment.annotations.BuildProducer;
 import io.quarkus.deployment.annotations.BuildStep;
@@ -36,11 +40,14 @@ class MutationTestingDevUIProcessor {
      * run of the tests writes it while dev mode stays up.
      */
     @BuildStep
-    void showTheMutants(MutationTestingBuildTimeConfig config, ApplicationArchivesBuildItem archives,
-            OutputTargetBuildItem outputTarget, BuildProducer<CardPageBuildItem> cards,
-            BuildProducer<BuildTimeActionBuildItem> actions) {
+    void showTheMutants(MutationTestingBuildTimeConfig config, Capabilities capabilities,
+            ApplicationArchivesBuildItem archives, OutputTargetBuildItem outputTarget,
+            BuildProducer<CardPageBuildItem> cards, BuildProducer<BuildTimeActionBuildItem> actions) {
         Map<Mutant, Switchability> mutants = MutantDiscovery.mutants(archives.getRootArchive().getIndex(),
                 MutantSelection.of(config));
+        if (config.mutators().security() && capabilities.isPresent(Capability.VERTX_HTTP)) {
+            mutants.putAll(HttpPermissionDiscovery.mutants(ConfigProvider.getConfig()));
+        }
         Map<Mutant, String> suppressed = MutantSuppressions.find(archives.getRootArchive().getIndex(), mutants.keySet(),
                 config);
         Path reportDirectory = MutationTestingProcessor.reportDirectory(config, outputTarget);

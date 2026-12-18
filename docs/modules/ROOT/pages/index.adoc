@@ -338,6 +338,7 @@ summary.
 The extension takes away, one at a time:
 
 * `@RolesAllowed`, `@DenyAll`, `@Authenticated` and `@PermissionsAllowed` on a method or class,
+* HTTP permissions configured with `quarkus.http.auth.permission.*` (other than `permit`),
 * `@Transactional` on a method or class,
 * `@Valid` and the constraints of `jakarta.validation.constraints` on a method, parameter, or field.
 

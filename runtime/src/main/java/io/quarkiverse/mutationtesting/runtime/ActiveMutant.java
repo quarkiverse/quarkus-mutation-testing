@@ -27,6 +27,8 @@ public final class ActiveMutant {
 
     public static final int ON_FIELD = -3;
 
+    public static final int ON_CONFIG = -4;
+
     private static final String FIELD_SUFFIX = "@field";
 
     private ActiveMutant() {
@@ -109,6 +111,23 @@ public final class ActiveMutant {
         }
         return new FieldMutant(active.substring(0, hash), active.substring(hash + 1, colon),
                 active.substring(colon + 1, suffixStart));
+    }
+
+    /**
+     * When the active mutant removes a configuration entry under {@code prefix}, returns the entry name
+     * (between {@code prefix + "."} and {@code ":"}), or {@code null} otherwise.
+     */
+    public static String configMutant(String prefix) {
+        String active = current();
+        if (active == null || prefix == null) {
+            return null;
+        }
+        String dotted = prefix + ".";
+        if (!active.startsWith(dotted)) {
+            return null;
+        }
+        int colon = active.indexOf(':', dotted.length());
+        return colon > dotted.length() ? active.substring(dotted.length(), colon) : null;
     }
 
     record FieldMutant(String className, String fieldName, String annotation) {

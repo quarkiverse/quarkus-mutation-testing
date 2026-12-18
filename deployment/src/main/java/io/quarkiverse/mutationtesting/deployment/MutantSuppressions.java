@@ -65,10 +65,13 @@ final class MutantSuppressions {
         if (hash < 0) {
             int colon = trimmed.indexOf(':');
             if (colon >= 0) {
-                return ClassPatterns.select(List.of(trimmed.substring(0, colon)), List.of(), mutant.className())
+                String prefix = trimmed.substring(0, colon);
+                return (prefix.equals(mutant.method())
+                        || ClassPatterns.select(List.of(prefix), List.of(), mutant.className()))
                         && matchesAnnotation(mutant.annotation(), trimmed.substring(colon + 1));
             }
-            return ClassPatterns.select(List.of(trimmed), List.of(), mutant.className());
+            return trimmed.equals(mutant.method())
+                    || ClassPatterns.select(List.of(trimmed), List.of(), mutant.className());
         }
         String classPattern = trimmed.substring(0, hash);
         if (!ClassPatterns.select(List.of(classPattern), List.of(), mutant.className())) {

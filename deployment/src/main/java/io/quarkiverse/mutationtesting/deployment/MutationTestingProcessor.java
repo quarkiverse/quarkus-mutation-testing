@@ -3,6 +3,7 @@ package io.quarkiverse.mutationtesting.deployment;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.constant.ClassDesc;
+import java.lang.constant.MethodTypeDesc;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +19,7 @@ import java.util.function.Predicate;
 
 import jakarta.inject.Singleton;
 
+import org.eclipse.microprofile.config.ConfigProvider;
 import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.AnnotationTarget;
 import org.jboss.jandex.AnnotationTransformation;
@@ -32,6 +34,7 @@ import io.quarkiverse.mutationtesting.runtime.PitXmlReport;
 import io.quarkiverse.mutationtesting.runtime.RequestTargetProbe;
 import io.quarkiverse.mutationtesting.runtime.RunLimit;
 import io.quarkiverse.mutationtesting.runtime.Switchability;
+import io.quarkiverse.mutationtesting.runtime.SwitchableHttpPermissionPolicy;
 import io.quarkiverse.mutationtesting.runtime.SwitchableSecurityCheckStorage;
 import io.quarkiverse.mutationtesting.runtime.SwitchableTransactionInnerInterceptor;
 import io.quarkiverse.mutationtesting.runtime.SwitchableTransactionOuterInterceptor;
@@ -67,6 +70,10 @@ import io.smallrye.classfile.Attributes;
 import io.smallrye.classfile.ClassFile;
 import io.smallrye.classfile.ClassModel;
 import io.smallrye.classfile.ClassTransform;
+import io.smallrye.classfile.CodeBuilder;
+import io.smallrye.classfile.CodeElement;
+import io.smallrye.classfile.CodeTransform;
+import io.smallrye.classfile.Label;
 import io.smallrye.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import io.smallrye.common.annotation.Identifier;
 
@@ -74,6 +81,17 @@ class MutationTestingProcessor {
 
     private static final String FEATURE = "mutation-testing";
     private static final ClassDesc MUTATION_RUN = ClassDesc.ofDescriptor(MutationRun.class.descriptorString());
+    private static final ClassDesc SWITCHABLE_HTTP_PERMISSION_POLICY = ClassDesc
+            .ofDescriptor(SwitchableHttpPermissionPolicy.class.descriptorString());
+    private static final String ABSTRACT_PATH_MATCHING_POLICY = "io.quarkus.vertx.http.runtime.security.AbstractPathMatchingHttpSecurityPolicy";
+    private static final String CHECK_PERMISSION_DESCRIPTOR = "(Lio/vertx/ext/web/RoutingContext;"
+            + "Lio/smallrye/mutiny/Uni;"
+            + "Lio/quarkus/vertx/http/runtime/security/HttpSecurityPolicy$AuthorizationRequestContext;)"
+            + "Lio/smallrye/mutiny/Uni;";
+    private static final MethodTypeDesc CHECK_PERMISSION_HOOK = MethodTypeDesc.ofDescriptor(
+            "(Ljava/lang/Object;Lio/vertx/ext/web/RoutingContext;Lio/smallrye/mutiny/Uni;"
+                    + "Lio/quarkus/vertx/http/runtime/security/HttpSecurityPolicy$AuthorizationRequestContext;)"
+                    + "Lio/smallrye/mutiny/Uni;");
 
     @BuildStep
     FeatureBuildItem feature() {
@@ -89,11 +107,49 @@ class MutationTestingProcessor {
     }
 
     @BuildStep(onlyIf = IsTest.class)
-    void makeSecurityChecksSwitchable(Capabilities capabilities, BuildProducer<AdditionalBeanBuildItem> additionalBeans) {
+    void makeSecurityChecksSwitchable(Capabilities capabilities,
+            BuildProducer<AdditionalBeanBuildItem> additionalBeans,
+            BuildProducer<BytecodeTransformerBuildItem> bytecodeTransformers) {
         if (capabilities.isPresent(Capability.SECURITY)) {
             additionalBeans.produce(AdditionalBeanBuildItem.builder().setUnremovable()
                     .addBeanClass(SwitchableSecurityCheckStorage.class).build());
+            if (capabilities.isPresent(Capability.VERTX_HTTP)) {
+                bytecodeTransformers.produce(new BytecodeTransformerBuildItem.Builder()
+                        .setClassToTransform(ABSTRACT_PATH_MATCHING_POLICY)
+                        .setInputTransformer((className, original) -> withSwitchableHttpPermission(original))
+                        .build());
+            }
         }
+    }
+
+    private static byte[] withSwitchableHttpPermission(byte[] original) {
+        ClassFile classFile = ClassFile.of();
+        ClassModel model = classFile.parse(original);
+        return classFile.transformClass(model, ClassTransform.transformingMethodBodies(
+                method -> method.methodName().equalsString("checkPermission")
+                        && method.methodType().equalsString(CHECK_PERMISSION_DESCRIPTOR),
+                new CodeTransform() {
+                    @Override
+                    public void atStart(CodeBuilder builder) {
+                        Label runOriginal = builder.newLabel();
+                        builder.aload(0)
+                                .aload(1)
+                                .aload(2)
+                                .aload(3)
+                                .invokestatic(SWITCHABLE_HTTP_PERMISSION_POLICY, "checkPermission",
+                                        CHECK_PERMISSION_HOOK)
+                                .dup()
+                                .ifnull(runOriginal)
+                                .areturn()
+                                .labelBinding(runOriginal)
+                                .pop();
+                    }
+
+                    @Override
+                    public void accept(CodeBuilder builder, CodeElement element) {
+                        builder.with(element);
+                    }
+                }));
     }
 
     /**
@@ -193,9 +249,9 @@ class MutationTestingProcessor {
      * annotation that carries it, so that JUnit repeats the class for the mutants that its tests reach.
      */
     @BuildStep(onlyIf = IsTest.class)
-    void repeatTestClassesForTheMutants(MutationTestingBuildTimeConfig config, ApplicationArchivesBuildItem archives,
-            CombinedIndexBuildItem combinedIndex, OutputTargetBuildItem outputTarget,
-            BuildProducer<GeneratedResourceBuildItem> resources,
+    void repeatTestClassesForTheMutants(MutationTestingBuildTimeConfig config, Capabilities capabilities,
+            ApplicationArchivesBuildItem archives, CombinedIndexBuildItem combinedIndex,
+            OutputTargetBuildItem outputTarget, BuildProducer<GeneratedResourceBuildItem> resources,
             BuildProducer<BytecodeTransformerBuildItem> transformers) {
         if (!config.enabled()) {
             return;
@@ -203,6 +259,9 @@ class MutationTestingProcessor {
         Path projectDirectory = outputTarget.getOutputDirectory().toAbsolutePath().getParent();
         Map<Mutant, Switchability> mutants = MutantDiscovery.mutants(archives.getRootArchive().getIndex(),
                 MutantSelection.of(config, projectDirectory));
+        if (config.mutators().security() && capabilities.isPresent(Capability.VERTX_HTTP)) {
+            mutants.putAll(HttpPermissionDiscovery.mutants(ConfigProvider.getConfig()));
+        }
         Map<Mutant, String> suppressed = MutantSuppressions.find(archives.getRootArchive().getIndex(), mutants.keySet(),
                 config);
         resources.produce(new GeneratedResourceBuildItem(MutationReport.MUTANTS_RESOURCE,
