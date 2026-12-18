@@ -5,7 +5,7 @@
     <parent>
         <groupId>io.quarkiverse.mutationtesting</groupId>
         <artifactId>quarkus-mutation-testing-parent</artifactId>
-        <version>0.1.0</version>
+        <version>999-SNAPSHOT</version>
     </parent>
     <artifactId>quarkus-mutation-testing-integration-tests</artifactId>
     <name>Quarkus Mutation Testing - Integration Tests</name>
