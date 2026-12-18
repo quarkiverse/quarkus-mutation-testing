@@ -3,16 +3,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Generates a Quarkus application of a chosen size, to measure how the mutation runner scales.
+ * Generates a Quarkus application of a chosen size, to measure how a mutation run scales.
  * Every domain adds one resource with five annotation targets, one service and one test class with
  * nine tests. The tests are written so that three of the five mutants are killed and two survive
  * ({@code @RolesAllowed} on {@code audit} and {@code @NotBlank} on {@code echo} are only tested on
- * the happy path), which gives a known answer to compare the runner against.
+ * the happy path), which gives a known answer to compare a run against.
  * <p>
- * {@code --with-extension} adds the mutation testing extension of this repository as a dependency, which
- * the runner needs to switch mutants at run time. The extension must be installed first.
+ * The application depends on the mutation testing extension of this repository, which must be installed first.
  * <p>
- * Usage: java ScaleAppGenerator.java OUTPUT_DIR DOMAINS [--with-extension]
+ * Usage: java ScaleAppGenerator.java OUTPUT_DIR DOMAINS
  */
 public class ScaleAppGenerator {
 
@@ -25,7 +24,7 @@ public class ScaleAppGenerator {
                 <version>1.0.0-SNAPSHOT</version>
 
                 <properties>
-                    <maven.compiler.release>25</maven.compiler.release>
+                    <maven.compiler.release>21</maven.compiler.release>
                     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
                     <quarkus.version>4.0.2</quarkus.version>
                     <compiler-plugin.version>3.14.1</compiler-plugin.version>
@@ -74,6 +73,12 @@ public class ScaleAppGenerator {
                     <dependency>
                         <groupId>io.rest-assured</groupId>
                         <artifactId>rest-assured</artifactId>
+                        <scope>test</scope>
+                    </dependency>
+                    <dependency>
+                        <groupId>io.quarkiverse.mutationtesting</groupId>
+                        <artifactId>quarkus-mutation-testing</artifactId>
+                        <version>999-SNAPSHOT</version>
                         <scope>test</scope>
                     </dependency>
                 </dependencies>
@@ -276,16 +281,6 @@ public class ScaleAppGenerator {
             }
             """;
 
-    private static final String DEPENDENCIES = "<dependencies>\n";
-
-    private static final String EXTENSION = """
-                    <dependency>
-                        <groupId>io.quarkiverse.mutationtesting</groupId>
-                        <artifactId>quarkus-mutation-testing</artifactId>
-                        <version>999-SNAPSHOT</version>
-                    </dependency>
-            """;
-
     public static void main(String[] args) throws IOException {
         Path output = Path.of(args[0]).toAbsolutePath();
         int domains = Integer.parseInt(args[1]);
@@ -293,12 +288,7 @@ public class ScaleAppGenerator {
         Path test = output.resolve("src/test/java/org/acme/scale");
         Files.createDirectories(main);
         Files.createDirectories(test);
-        String pom = POM;
-        if (args.length > 2 && args[2].equals("--with-extension")) {
-            int dependencies = pom.lastIndexOf(DEPENDENCIES) + DEPENDENCIES.length();
-            pom = pom.substring(0, dependencies) + EXTENSION + pom.substring(dependencies);
-        }
-        Files.writeString(output.resolve("pom.xml"), pom);
+        Files.writeString(output.resolve("pom.xml"), POM);
         for (int i = 0; i < domains; i++) {
             String id = String.format("%03d", i);
             Files.writeString(main.resolve("Domain" + id + "Service.java"), SERVICE.replace("NNN", id));

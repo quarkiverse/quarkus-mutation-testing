@@ -358,16 +358,19 @@ A mutant does not start the application again. It repeats the test classes that 
 that reaches three mutants runs five times. In the sample module, the 10 tests become 38 executions for 8 mutants,
 5 of which are tried.
 
-The approach was measured with a prototype before the mutants ran inside the run of the tests. On generated
-applications, a mutant that was switched on in an application that was already started cost 25 to 50 milliseconds,
-against 8 to 17 seconds for a mutant that starts Maven and the application again. On one real application with a
-database and 13072 tests, 36 `@Transactional` mutants took 263 seconds, while one run of the tests took 750 to 930
-seconds.
+On a generated application with 360 tests, the 200 mutants turned 12 to 14 seconds of `mvn test` into 22 to 24
+seconds. With 1800 tests and 1000 mutants, 23 seconds became 51 to 52 seconds. That is 30 to 60 milliseconds per
+mutant, and every run gave the result the application was written to give.
 
-These figures are single runs on one desktop machine, mostly on generated applications, and they were not repeated
-with the current implementation. Take them as orders of magnitude. The
-https://github.com/quarkiverse/quarkus-mutation-testing/blob/main/spike/hot-jvm-measurements.md[measurements]
-describe the method, the numbers and what they do not show.
+A prototype that came before the extension measured the alternatives. A mutant that starts Maven and the
+application again cost 8 to 17 seconds on the same kind of application. On one real application with a database
+and 13072 tests, 36 `@Transactional` mutants switched at run time took 263 seconds, while one run of the tests took
+750 to 930 seconds.
+
+These figures are single runs on one desktop machine, mostly on generated applications. Take them as orders of
+magnitude. The
+https://github.com/quarkiverse/quarkus-mutation-testing/blob/main/measurements/README.md[measurements] describe
+the method, the numbers and how to repeat them.
 
 == Not checked yet
 

@@ -1,0 +1,68 @@
+name: Scale run
+
+on:
+  workflow_dispatch:
+    inputs:
+      domains:
+        description: 'Sizes of the generated application, in domains (5 mutants and 9 tests each), separated by commas'
+        default: '40, 200'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  scale:
+    name: Mutation run, ${{ matrix.domains }} domains
+    strategy:
+      fail-fast: false
+      matrix:
+        domains: ${{ fromJSON(format('[{0}]', inputs.domains)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DOMAINS: ${{ matrix.domains }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: 'maven'
+
+      - name: Build the extension
+        run: mvn -B install -DskipTests -Dno-format
+
+      - name: Generate an application with ${{ env.DOMAINS }} domains
+        run: |
+          java measurements/ScaleAppGenerator.java "$RUNNER_TEMP/scale-app" "$DOMAINS"
+          mvn -B test-compile -f "$RUNNER_TEMP/scale-app"
+
+      - name: Tests without mutants
+        run: |
+          start=$(date +%s)
+          mvn -B test -f "$RUNNER_TEMP/scale-app"
+          echo "NORMAL_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+
+      - name: Tests with mutants
+        run: |
+          start=$(date +%s)
+          mvn -B test -f "$RUNNER_TEMP/scale-app" -Dquarkus.mutation-testing.enabled=true | tee mutants.txt
+          echo "MUTATION_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+          grep -q "^Mutation testing: $((DOMAINS * 5)) mutants, $((DOMAINS * 3)) killed, $((DOMAINS * 2)) survived, 0 undecided, 0 without coverage, 0 not run, 0 not switched" mutants.txt
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Mutation run, $DOMAINS domains"
+            echo '```'
+            echo "Tests without mutants: ${NORMAL_SECONDS:-?} s"
+            echo "Tests with mutants: ${MUTATION_SECONDS:-?} s"
+            grep "^Mutation testing:" mutants.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

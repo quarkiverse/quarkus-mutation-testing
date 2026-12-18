@@ -32,10 +32,10 @@ No test reaches VerdictsResource#untested, which is @Transactional.
 The [guide](docs/modules/ROOT/pages/index.adoc) explains the results, the configuration, what is not mutated and
 what a run costs.
 
-## The prototype
+## Measurements
 
-[spike/](spike/README.md) has the script the idea was first tried with, and
-[the measurements](spike/hot-jvm-measurements.md) made with it.
+[measurements/](measurements/README.md) has what a run costs on generated applications and how to repeat it, and
+the record of the prototype the idea was first tried with.
 
 ## Contributing
 

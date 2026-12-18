@@ -2,6 +2,12 @@
 
 Measured on 2026-12-16 with `spike/AnnotationMutationRunner.java` and `spike/ScaleAppGenerator.java`.
 
+This is the record of the prototype. The script was removed once the extension ran the mutants inside the run of the
+tests, and it can be read in
+[the last commit that has it](https://github.com/quarkiverse/quarkus-mutation-testing/tree/058f0c8bab96cc47bd5ca18a5ded3b1ed8c6c310/spike).
+The generator is now `measurements/ScaleAppGenerator.java`, and [README.md](README.md) has the figures of the
+extension as it is.
+
 ## Question
 
 The first version of the runner started `mvn surefire:test` for every mutant, which costs about 10 seconds per
@@ -55,8 +61,8 @@ test written for it) and no run ended in error. In total about 1100 mutants were
 
 ## The same run on GitHub Actions
 
-The `Mutation spike` workflow runs generated applications with 40, 100 and 200 domains on
-`ubuntu-latest` runners, and fails when the result is not the expected one. Median time per mutant in the run of
+The `Mutation spike` workflow, removed together with the script, ran generated applications with 40, 100 and 200
+domains on `ubuntu-latest` runners, and failed when the result was not the expected one. Median time per mutant in the run of
 2026-12-17:
 
 | Application | Tests | Mutants | `maven`, all tests | `dev`, all tests | `dev`, one test class |
@@ -410,6 +416,8 @@ replace the other, because they do not create the same mutants.
 - Nothing was run in parallel. Every run used one dev mode JVM.
 
 ## How to repeat
+
+The commands below need the commit that still has the script, linked at the top.
 
 ```
 java spike/ScaleAppGenerator.java /tmp/scale-app 40

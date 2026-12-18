@@ -19,10 +19,8 @@ import jakarta.inject.Singleton;
 import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.AnnotationTarget;
 import org.jboss.jandex.AnnotationTransformation;
-import org.jboss.jandex.Declaration;
 import org.jboss.jandex.DotName;
 import org.jboss.jandex.MethodInfo;
-import org.jboss.logging.Logger;
 
 import io.quarkiverse.mutationtesting.runtime.Mutant;
 import io.quarkiverse.mutationtesting.runtime.MutationReport;
@@ -71,8 +69,6 @@ import io.smallrye.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
 import io.smallrye.common.annotation.Identifier;
 
 class MutationTestingProcessor {
-
-    private static final Logger LOG = Logger.getLogger(MutationTestingProcessor.class);
 
     private static final String FEATURE = "mutation-testing";
     private static final ClassDesc MUTATION_RUN = ClassDesc.ofDescriptor(MutationRun.class.descriptorString());
@@ -268,48 +264,5 @@ class MutationTestingProcessor {
                 .dropping(element -> element instanceof RuntimeVisibleAnnotationsAttribute)
                 .andThen(ClassTransform.endHandler(builder -> builder
                         .with(RuntimeVisibleAnnotationsAttribute.of(annotations)))));
-    }
-
-    @BuildStep
-    void applyAnnotationMutant(MutationTestingBuildTimeConfig config,
-            BuildProducer<AnnotationsTransformerBuildItem> transformers) {
-        if (config.annotationMutant().isEmpty()) {
-            return;
-        }
-        String spec = config.annotationMutant().get();
-        int hash = spec.indexOf('#');
-        int colon = spec.indexOf(':', hash + 1);
-        if (hash < 0 || colon < 0) {
-            throw new IllegalArgumentException("quarkus.mutation-testing.annotation-mutant must be written as "
-                    + "<class>#<method>:<annotation>, but was: " + spec);
-        }
-        DotName className = DotName.createSimple(spec.substring(0, hash));
-        String methodName = spec.substring(hash + 1, colon);
-        DotName annotationName = DotName.createSimple(spec.substring(colon + 1));
-        LOG.infof("Applying annotation mutant: removing @%s from %s#%s", annotationName, className, methodName);
-
-        transformers.produce(new AnnotationsTransformerBuildItem(
-                AnnotationTransformation.builder()
-                        .whenDeclaration(new Predicate<Declaration>() {
-                            @Override
-                            public boolean test(Declaration declaration) {
-                                MethodInfo method;
-                                if (declaration.kind() == AnnotationTarget.Kind.METHOD) {
-                                    method = declaration.asMethod();
-                                } else if (declaration.kind() == AnnotationTarget.Kind.METHOD_PARAMETER) {
-                                    method = declaration.asMethodParameter().method();
-                                } else {
-                                    return false;
-                                }
-                                return method.declaringClass().name().equals(className)
-                                        && method.name().equals(methodName);
-                            }
-                        })
-                        .transform(new Consumer<AnnotationTransformation.TransformationContext>() {
-                            @Override
-                            public void accept(AnnotationTransformation.TransformationContext context) {
-                                context.remove(annotation -> annotation.name().equals(annotationName));
-                            }
-                        })));
     }
 }
