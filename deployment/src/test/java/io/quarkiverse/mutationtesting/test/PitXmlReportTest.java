@@ -2,9 +2,15 @@ package io.quarkiverse.mutationtesting.test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import io.quarkiverse.mutationtesting.runtime.ActiveMutant;
 import io.quarkiverse.mutationtesting.runtime.Mutant;
@@ -106,5 +112,69 @@ class PitXmlReportTest {
                 .contains("<sourceFile>Order.java</sourceFile>", "<lineNumber>1</lineNumber>",
                         "<mutatedMethod>&lt;init&gt;</mutatedMethod>",
                         "<killingTest>com.acme.OrderTest#rejects(&apos;a&apos; &amp; &lt;b&gt;)</killingTest>");
+    }
+
+    @Test
+    void mergesPitMutationsIntoOneValidMutationsXmlDocument() {
+        List<String> ownLines = PitXmlReport.lines(List.of(
+                new Entry(new Mutant(SERVICE, "cancel", "()V", "jakarta.transaction.Transactional",
+                        ActiveMutant.ON_METHOD), Status.KILLED, ROLLS_BACK)),
+                List.of(), List.of());
+        List<String> pitLines = List.of(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+                "<mutations>",
+                "<mutation detected='true' status='KILLED' numberOfTestsRun='1'>",
+                "    <sourceFile>OrderService.java</sourceFile>",
+                "    <mutatedClass>com.acme.OrderService</mutatedClass>",
+                "</mutation>",
+                "<mutation detected='false' status='SURVIVED' numberOfTestsRun='2'><mutatedMethod>total</mutatedMethod></mutation>",
+                "</mutations>");
+
+        assertThat(PitXmlReport.merge(ownLines, pitLines)).containsExactly(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+                "<mutations>",
+                "<mutation detected='true' status='KILLED' numberOfTestsRun='1'>",
+                "    <sourceFile>OrderService.java</sourceFile>",
+                "    <mutatedClass>com.acme.OrderService</mutatedClass>",
+                "</mutation>",
+                "<mutation detected='false' status='SURVIVED' numberOfTestsRun='2'><mutatedMethod>total</mutatedMethod></mutation>",
+                ownLines.get(2),
+                "</mutations>");
+    }
+
+    @Test
+    void resolvesDirectFileDirectDirectoryLatestTimestampedDirectoryAndMissingPath(@TempDir Path tempDir)
+            throws IOException {
+        List<String> ownLines = List.of(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+                "<mutations>",
+                "<mutation detected='true' status='KILLED' numberOfTestsRun='1'><mutatedClass>A</mutatedClass></mutation>",
+                "</mutations>");
+
+        assertThat(PitXmlReport.merge(ownLines, tempDir.resolve("missing"))).isEqualTo(ownLines);
+
+        Path olderDir = tempDir.resolve("reports/202601010100");
+        Path newerDir = tempDir.resolve("reports/202601010200");
+        Files.createDirectories(olderDir);
+        Files.createDirectories(newerDir);
+        Path olderXml = olderDir.resolve("mutations.xml");
+        Path newerXml = newerDir.resolve("mutations.xml");
+        Files.writeString(olderXml, "<mutations><mutation detected='false' status='SURVIVED'/></mutations>",
+                StandardCharsets.UTF_8);
+        Files.writeString(newerXml, "<mutations><mutation detected='true' status='KILLED'/></mutations>",
+                StandardCharsets.UTF_8);
+        Files.setLastModifiedTime(olderXml, FileTime.fromMillis(1_000));
+        Files.setLastModifiedTime(newerXml, FileTime.fromMillis(2_000));
+
+        assertThat(PitXmlReport.resolvePitXml(tempDir.resolve("reports"))).isEqualTo(newerXml);
+        assertThat(PitXmlReport.resolvePitXml(olderDir)).isEqualTo(olderXml);
+        assertThat(PitXmlReport.resolvePitXml(olderXml)).isEqualTo(olderXml);
+
+        assertThat(PitXmlReport.merge(ownLines, tempDir.resolve("reports"))).containsExactly(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+                "<mutations>",
+                "<mutation detected='true' status='KILLED'/>",
+                "<mutation detected='true' status='KILLED' numberOfTestsRun='1'><mutatedClass>A</mutatedClass></mutation>",
+                "</mutations>");
     }
 }

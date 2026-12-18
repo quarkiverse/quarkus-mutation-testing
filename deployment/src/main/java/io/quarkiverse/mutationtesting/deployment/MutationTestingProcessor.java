@@ -224,6 +224,9 @@ class MutationTestingProcessor {
         Thresholds thresholds = new Thresholds(failUnder, config.failOnUncovered());
         Path reportDirectory = reportDirectory(config, outputTarget);
         String report = reportDirectory.resolve("mutations.tsv").toString();
+        String pitXml = config.report().pitXml()
+                .map(path -> outputTarget.getOutputDirectory().resolve(path).toAbsolutePath().toString())
+                .orElse("");
         try {
             Files.createDirectories(reportDirectory);
             Files.write(reportDirectory.resolve(PitXmlReport.SOURCES_FILE),
@@ -242,7 +245,7 @@ class MutationTestingProcessor {
             }
             transformers.produce(new BytecodeTransformerBuildItem.Builder()
                     .setClassToTransform(testClass)
-                    .setInputTransformer((className, original) -> withMutationRun(original, report, limit, thresholds))
+                    .setInputTransformer((className, original) -> withMutationRun(original, report, limit, thresholds, pitXml))
                     .build());
         }
     }
@@ -262,7 +265,8 @@ class MutationTestingProcessor {
         });
     }
 
-    private static byte[] withMutationRun(byte[] original, String report, RunLimit limit, Thresholds thresholds) {
+    private static byte[] withMutationRun(byte[] original, String report, RunLimit limit, Thresholds thresholds,
+            String pitXml) {
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(original);
         List<Annotation> annotations = new ArrayList<>(model.findAttribute(Attributes.runtimeVisibleAnnotations())
@@ -271,7 +275,8 @@ class MutationTestingProcessor {
                 AnnotationElement.ofInt("maxMutants", limit.maxMutants()),
                 AnnotationElement.ofLong("timeBudgetMillis", limit.timeBudgetMillis()),
                 AnnotationElement.ofInt("failUnder", thresholds.failUnder()),
-                AnnotationElement.ofBoolean("failOnUncovered", thresholds.failOnUncovered())));
+                AnnotationElement.ofBoolean("failOnUncovered", thresholds.failOnUncovered()),
+                AnnotationElement.ofString("pitXml", pitXml)));
         return classFile.transformClass(model, ClassTransform
                 .dropping(element -> element instanceof RuntimeVisibleAnnotationsAttribute)
                 .andThen(ClassTransform.endHandler(builder -> builder

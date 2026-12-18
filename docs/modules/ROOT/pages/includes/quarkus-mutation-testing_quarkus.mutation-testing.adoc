@@ -303,6 +303,27 @@ endif::add-copy-button-to-env-var[]
 |string
 |`+++mutation-testing+++`
 
+a|icon:lock[title=Fixed at build time] [[quarkus-mutation-testing_quarkus-mutation-testing-report-pit-xml]] [.property-path]##link:#quarkus-mutation-testing_quarkus-mutation-testing-report-pit-xml[`+++quarkus.mutation-testing.report.pit-xml+++`]##
+ifdef::add-copy-button-to-config-props[]
+config_property_copy_button:+++quarkus.mutation-testing.report.pit-xml+++[]
+endif::add-copy-button-to-config-props[]
+
+
+[.description]
+--
+Path to a PIT `mutations.xml` file or a PIT reports directory (including timestamped subdirectories) to merge into this extension's `mutations.xml`. A relative path is resolved against the build directory (`target` with Maven, `build` with Gradle).
+
+
+ifdef::add-copy-button-to-env-var[]
+Environment variable: env_var_with_copy_button:+++QUARKUS_MUTATION_TESTING_REPORT_PIT_XML+++[]
+endif::add-copy-button-to-env-var[]
+ifndef::add-copy-button-to-env-var[]
+Environment variable: `+++QUARKUS_MUTATION_TESTING_REPORT_PIT_XML+++`
+endif::add-copy-button-to-env-var[]
+--
+|string
+|
+
 a|icon:lock[title=Fixed at build time] [[quarkus-mutation-testing_quarkus-mutation-testing-continuous-testing-enabled]] [.property-path]##link:#quarkus-mutation-testing_quarkus-mutation-testing-continuous-testing-enabled[`+++quarkus.mutation-testing.continuous-testing.enabled+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.mutation-testing.continuous-testing.enabled+++[]

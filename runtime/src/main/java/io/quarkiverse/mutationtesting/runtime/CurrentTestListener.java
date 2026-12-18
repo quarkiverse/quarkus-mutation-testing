@@ -65,6 +65,7 @@ public class CurrentTestListener implements TestExecutionListener {
     public void testPlanExecutionFinished(TestPlan testPlan) {
         System.clearProperty(MutantInvocations.RUN_STARTED_PROPERTY);
         String thresholdFailure = System.clearProperty(MutantInvocations.THRESHOLD_FAILURE_PROPERTY);
+        String pitXml = System.clearProperty(MutantInvocations.PIT_XML_PROPERTY);
         String report = System.clearProperty(MutantInvocations.REPORT_PROPERTY);
         if (report == null) {
             return;
@@ -81,10 +82,13 @@ public class CurrentTestListener implements TestExecutionListener {
             }
             Path sources = Path.of(report).resolveSibling(PitXmlReport.SOURCES_FILE);
             Path coverage = MutantInvocations.coverageNextTo(Path.of(report));
-            Files.write(Path.of(report).resolveSibling(PitXmlReport.FILE),
-                    PitXmlReport.lines(MutationReport.read(Path.of(report)),
-                            Files.exists(sources) ? Files.readAllLines(sources) : List.of(),
-                            Files.exists(coverage) ? Files.readAllLines(coverage) : List.of()));
+            List<String> xml = PitXmlReport.lines(MutationReport.read(Path.of(report)),
+                    Files.exists(sources) ? Files.readAllLines(sources) : List.of(),
+                    Files.exists(coverage) ? Files.readAllLines(coverage) : List.of());
+            if (pitXml != null && !pitXml.isBlank()) {
+                xml = PitXmlReport.merge(xml, Path.of(pitXml));
+            }
+            Files.write(Path.of(report).resolveSibling(PitXmlReport.FILE), xml);
             if (thresholdFailure != null) {
                 System.out.println(thresholdFailure);
             }
