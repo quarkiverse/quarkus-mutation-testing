@@ -9,7 +9,7 @@
     </parent>
     <groupId>io.quarkiverse.mutationtesting</groupId>
     <artifactId>quarkus-mutation-testing-parent</artifactId>
-    <version>999-SNAPSHOT</version>
+    <version>0.1.0</version>
     <packaging>pom</packaging>
     <name>Quarkus Mutation Testing - Parent</name>
 
@@ -22,7 +22,8 @@
         <connection>scm:git:git@github.com:quarkiverse/quarkus-mutation-testing.git</connection>
         <developerConnection>scm:git:git@github.com:quarkiverse/quarkus-mutation-testing.git</developerConnection>
         <url>https://github.com/quarkiverse/quarkus-mutation-testing</url>
-    </scm>
+      <tag>0.1.0</tag>
+  </scm>
 
     <properties>
         <compiler-plugin.version>3.16.0</compiler-plugin.version>
