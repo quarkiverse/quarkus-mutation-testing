@@ -151,9 +151,13 @@ nothing about the mutant.
 The same results are written to `mutation-testing/mutations.tsv` in the build directory (`target` with Maven, `build`
 with Gradle, so `build/mutation-testing/mutations.tsv`), one mutant in every line,
 with the columns separated by tabs: result, class, method, method descriptor, annotation, index of the parameter
-(`-1` when the annotation is on the method) and the detail of the result. The tests that do not pass twice are
-listed in `non-repeatable-tests.txt` in the same directory. `quarkus.mutation-testing.report.directory` names
-another directory, taken from the build directory unless the path is absolute.
+(`-1` when the annotation is on the method) and the detail of the result. The tests that do not pass twice are listed in `non-repeatable-tests.txt` in the same directory. Use
+`quarkus.mutation-testing.non-repeatable-tests=fail` to fail the build when any non-repeatable test is
+detected (instead of the default `ignore`, which leaves affected mutants as `UNDECIDED`), and set
+`quarkus.mutation-testing.confirm-kills=true` to run each killing mutant a second time and filter out
+intermittent single-run test failures. `quarkus.mutation-testing.report.directory` names another directory,
+taken from the build directory unless the path is absolute, and `quarkus.mutation-testing.report.formats`
+chooses which reports are emitted (`console,xml` by default).
 
 Every mutant that can be switched is also written to `mutations.xml` in that directory, in the format of the file
 with the same name that PIT writes, for the build servers and dashboards that already read it. The line of a mutant

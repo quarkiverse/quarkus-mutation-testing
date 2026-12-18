@@ -11,11 +11,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import jakarta.inject.Singleton;
 
@@ -362,6 +364,11 @@ class MutationTestingProcessor {
         String pitXml = config.report().pitXml()
                 .map(path -> outputTarget.getOutputDirectory().resolve(path).toAbsolutePath().toString())
                 .orElse("");
+        String reportFormats = config.report().formats().stream()
+                .map(format -> format.name().toLowerCase(Locale.ROOT))
+                .collect(Collectors.joining(","));
+        String nonRepeatableTests = config.nonRepeatableTests().name().toLowerCase(Locale.ROOT);
+        boolean confirmKills = config.confirmKills();
         try {
             Files.createDirectories(reportDirectory);
             Files.write(reportDirectory.resolve(PitXmlReport.SOURCES_FILE),
@@ -381,7 +388,7 @@ class MutationTestingProcessor {
             transformers.produce(new BytecodeTransformerBuildItem.Builder()
                     .setClassToTransform(testClass)
                     .setInputTransformer((className, original) -> withMutationRun(original, report, limit, thresholds,
-                            pitXml, config.markLikelyEquivalent()))
+                            pitXml, config.markLikelyEquivalent(), reportFormats, nonRepeatableTests, confirmKills))
                     .build());
         }
     }
@@ -402,7 +409,8 @@ class MutationTestingProcessor {
     }
 
     private static byte[] withMutationRun(byte[] original, String report, RunLimit limit, Thresholds thresholds,
-            String pitXml, boolean markLikelyEquivalent) {
+            String pitXml, boolean markLikelyEquivalent, String reportFormats, String nonRepeatableTests,
+            boolean confirmKills) {
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(original);
         List<Annotation> annotations = new ArrayList<>(model.findAttribute(Attributes.runtimeVisibleAnnotations())
@@ -413,7 +421,10 @@ class MutationTestingProcessor {
                 AnnotationElement.ofInt("failUnder", thresholds.failUnder()),
                 AnnotationElement.ofBoolean("failOnUncovered", thresholds.failOnUncovered()),
                 AnnotationElement.ofString("pitXml", pitXml),
-                AnnotationElement.ofBoolean("markLikelyEquivalent", markLikelyEquivalent)));
+                AnnotationElement.ofBoolean("markLikelyEquivalent", markLikelyEquivalent),
+                AnnotationElement.ofString("reportFormats", reportFormats),
+                AnnotationElement.ofString("nonRepeatableTests", nonRepeatableTests),
+                AnnotationElement.ofBoolean("confirmKills", confirmKills)));
         return classFile.transformClass(model, ClassTransform
                 .dropping(element -> element instanceof RuntimeVisibleAnnotationsAttribute)
                 .andThen(ClassTransform.endHandler(builder -> builder

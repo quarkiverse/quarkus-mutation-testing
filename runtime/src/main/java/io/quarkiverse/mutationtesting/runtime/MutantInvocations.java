@@ -100,6 +100,8 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
 
     static final String MARK_LIKELY_EQUIVALENT_PROPERTY = "io.quarkiverse.mutationtesting.mark-likely-equivalent";
 
+    public static final String REPORT_FORMATS_PROPERTY = "io.quarkiverse.mutationtesting.report-formats";
+
     /**
      * Named with a string, and not with this class, because the test classes of different test profiles do
      * not see the same class.
@@ -125,16 +127,31 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
      * only moment of a run of the tests in which the result is known and a failure is still reported. The
      * failure then shows up as a failed test of the engine.
      */
-    private static void failWhenTheResultIsBelow(Thresholds thresholds, Path reportFile) {
+    private static void failWhenTheResultIsBelow(Thresholds thresholds, boolean failOnNonRepeatable,
+            Path reportFile) {
         if (!reportFile.toString().equals(System.getProperty(REPORT_PROPERTY)) || !Files.exists(reportFile)) {
             return;
         }
         try {
             List<Entry> entries = finalizeLikelyEquivalent(reportFile);
-            thresholds.failure(entries).ifPresent(reason -> {
+            List<String> failures = new ArrayList<>();
+            thresholds.failure(entries).ifPresent(failures::add);
+            if (failOnNonRepeatable) {
+                Path nonRepeatableFile = reportFile.resolveSibling(NON_REPEATABLE_TESTS_FILE);
+                if (Files.exists(nonRepeatableFile)) {
+                    List<String> nonRepeatable = Files.readAllLines(nonRepeatableFile, StandardCharsets.UTF_8);
+                    if (!nonRepeatable.isEmpty()) {
+                        failures.add("Mutation testing: " + nonRepeatable.size()
+                                + " non-repeatable " + (nonRepeatable.size() == 1 ? "test" : "tests")
+                                + " failed to repeat cleanly: " + String.join(", ", nonRepeatable) + ".");
+                    }
+                }
+            }
+            if (!failures.isEmpty()) {
+                String reason = String.join(" ", failures);
                 System.setProperty(THRESHOLD_FAILURE_PROPERTY, reason);
                 throw new AssertionFailedError(reason);
-            });
+            }
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read the mutation report in " + reportFile, e);
         }
@@ -182,6 +199,7 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
             System.setProperty(PIT_XML_PROPERTY, run.pitXml());
         }
         System.setProperty(MARK_LIKELY_EQUIVALENT_PROPERTY, Boolean.toString(run.markLikelyEquivalent()));
+        System.setProperty(REPORT_FORMATS_PROPERTY, run.reportFormats());
         Path reportPath = Path.of(run.report());
         if (run.markLikelyEquivalent()) {
             Path activityFile = txActivityNextTo(reportPath);
@@ -194,14 +212,16 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
             }
             System.setProperty(MutantCoverage.TX_ACTIVITY_FILE_PROPERTY, activityFile.toString());
         }
+        boolean failOnNonRepeatable = "fail".equalsIgnoreCase(run.nonRepeatableTests());
         Thresholds thresholds = new Thresholds(run.failUnder(), run.failOnUncovered());
-        if (thresholds.areSet() && System.getProperty(ONLY_MUTANT_PROPERTY) == null
+        if ((thresholds.areSet() || failOnNonRepeatable) && System.getProperty(ONLY_MUTANT_PROPERTY) == null
                 && System.getProperty(ONLY_CLASSES_PROPERTY) == null) {
             context.getRoot().getStore(THRESHOLDS).computeIfAbsent(THRESHOLDS,
-                    key -> (AutoCloseable) () -> failWhenTheResultIsBelow(thresholds, Path.of(run.report())));
+                    key -> (AutoCloseable) () -> failWhenTheResultIsBelow(thresholds, failOnNonRepeatable,
+                            reportPath));
         }
-        Repetitions repetitions = new Repetitions(testClass, Path.of(run.report()),
-                new RunLimit(run.maxMutants(), run.timeBudgetMillis()));
+        Repetitions repetitions = new Repetitions(testClass, reportPath,
+                new RunLimit(run.maxMutants(), run.timeBudgetMillis()), run.confirmKills());
         return StreamSupport.stream(Spliterators.spliteratorUnknownSize(repetitions, Spliterator.ORDERED), false);
     }
 
@@ -211,23 +231,29 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
         private final Path reportFile;
         private final Path coverageFile;
         private final RunLimit limit;
+        private final boolean confirmKills;
         private final long runStarted;
         private final String onlyMutant;
         private final Set<String> onlyClasses;
         private final List<Entry> mutants;
         private final Set<String> failedBeforeTheMutants = ConcurrentHashMap.newKeySet();
         private final Set<String> failedAfterTheMutants = ConcurrentHashMap.newKeySet();
+        private final Set<String> intermittentFailures = ConcurrentHashMap.newKeySet();
         private final Map<Mutant, Set<String>> failedWithMutant = new LinkedHashMap<>();
+        private final Map<Mutant, Set<String>> confirmationFailures = new LinkedHashMap<>();
         private final Map<String, Set<String>> testsReaching = new HashMap<>();
         private final List<Mutant> notRun = new ArrayList<>();
+        private final Deque<Mutant> toConfirm = new ArrayDeque<>();
+        private final Set<Mutant> confirmed = new HashSet<>();
         private Deque<Mutant> reached;
         private boolean started;
         private boolean finished;
 
-        Repetitions(Class<?> testClass, Path reportFile, RunLimit limit) {
+        Repetitions(Class<?> testClass, Path reportFile, RunLimit limit, boolean confirmKills) {
             this.testClass = testClass;
             this.reportFile = reportFile;
             this.limit = limit;
+            this.confirmKills = confirmKills;
             this.runStarted = runStarted();
             this.onlyMutant = System.getProperty(ONLY_MUTANT_PROPERTY);
             this.onlyClasses = parseClasses(System.getProperty(ONLY_CLASSES_PROPERTY));
@@ -244,22 +270,27 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
                 return false;
             }
             leaveOutTheMutantsThatAreOverTheTimeBudget();
-            return !reached.isEmpty() || (!failedWithMutant.isEmpty() && !finished);
+            return !reached.isEmpty() || !toConfirm.isEmpty() || (!failedWithMutant.isEmpty() && !finished);
         }
 
         @Override
         public ClassTemplateInvocationContext next() {
             if (!started) {
                 started = true;
-                return repetition("without a mutant", new Repetition(null, false));
+                return repetition("without a mutant", new Repetition(null, false, false));
+            }
+            Mutant pendingConfirm = toConfirm.poll();
+            if (pendingConfirm != null) {
+                confirmed.add(pendingConfirm);
+                return repetition(pendingConfirm.name() + " (confirm)", new Repetition(pendingConfirm, false, true));
             }
             Mutant mutant = reached.poll();
             if (mutant != null) {
                 failedWithMutant.put(mutant, ConcurrentHashMap.newKeySet());
-                return repetition(mutant.name(), new Repetition(mutant, false));
+                return repetition(mutant.name(), new Repetition(mutant, false, false));
             }
             finished = true;
-            return repetition("without a mutant, again", new Repetition(null, true));
+            return repetition("without a mutant, again", new Repetition(null, true, false));
         }
 
         private static ClassTemplateInvocationContext repetition(String name, Repetition repetition) {
@@ -287,7 +318,7 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
             }
             notRun.addAll(reached);
             reached.clear();
-            if (failedWithMutant.isEmpty()) {
+            if (failedWithMutant.isEmpty() && toConfirm.isEmpty()) {
                 report();
             }
         }
@@ -351,7 +382,9 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
         private void report() {
             Set<String> failedWithoutMutant = new TreeSet<>(failedBeforeTheMutants);
             failedWithoutMutant.addAll(failedAfterTheMutants);
+            failedWithoutMutant.addAll(intermittentFailures);
             Set<String> nonRepeatable = new TreeSet<>(failedAfterTheMutants);
+            nonRepeatable.addAll(intermittentFailures);
             nonRepeatable.removeAll(failedBeforeTheMutants);
             Path nonRepeatableFile = reportFile.resolveSibling(NON_REPEATABLE_TESTS_FILE);
             synchronized (MutantInvocations.class) {
@@ -438,10 +471,12 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
 
             private final Mutant mutant;
             private final boolean last;
+            private final boolean confirming;
 
-            Repetition(Mutant mutant, boolean last) {
+            Repetition(Mutant mutant, boolean last, boolean confirming) {
                 this.mutant = mutant;
                 this.last = last;
+                this.confirming = confirming;
             }
 
             @Override
@@ -458,8 +493,20 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
                 System.clearProperty(ActiveMutant.PROPERTY);
                 if (last) {
                     report();
+                } else if (confirming) {
+                    Set<String> first = failedWithMutant.get(mutant);
+                    Set<String> second = confirmationFailures.get(mutant);
+                    for (String test : first) {
+                        if (!second.contains(test)) {
+                            intermittentFailures.add(test);
+                        }
+                    }
+                    first.retainAll(second);
                 } else if (mutant == null) {
                     chooseTheMutantsThatTheTestsReached();
+                } else if (confirmKills && !failedWithMutant.get(mutant).isEmpty() && !confirmed.contains(mutant)) {
+                    confirmationFailures.put(mutant, ConcurrentHashMap.newKeySet());
+                    toConfirm.add(mutant);
                 }
             }
 
@@ -512,7 +559,7 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
                 }
                 String test = TestName.of(context.getUniqueId());
                 if (mutant != null) {
-                    failedWithMutant.get(mutant).add(test);
+                    (confirming ? confirmationFailures : failedWithMutant).get(mutant).add(test);
                     return;
                 }
                 if (last) {

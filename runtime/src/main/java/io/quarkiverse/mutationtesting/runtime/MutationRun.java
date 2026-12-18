@@ -57,4 +57,19 @@ public @interface MutationRun {
      * likely equivalent.
      */
     boolean markLikelyEquivalent() default true;
+
+    /**
+     * Comma-separated report formats to produce at the end of a run ({@code console}, {@code xml}).
+     */
+    String reportFormats() default "console,xml";
+
+    /**
+     * How tests that fail to repeat cleanly are handled ({@code ignore} or {@code fail}).
+     */
+    String nonRepeatableTests() default "ignore";
+
+    /**
+     * Whether to confirm every mutant kill by running the mutant a second time.
+     */
+    boolean confirmKills() default false;
 }
