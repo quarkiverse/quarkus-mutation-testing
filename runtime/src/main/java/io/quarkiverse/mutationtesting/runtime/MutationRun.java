@@ -46,4 +46,9 @@ public @interface MutationRun {
      * Whether a mutant that no test reaches fails the run.
      */
     boolean failOnUncovered() default false;
+
+    /**
+     * Path to a PIT {@code mutations.xml} file or directory to merge with this run's XML report.
+     */
+    String pitXml() default "";
 }

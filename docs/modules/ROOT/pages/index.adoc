@@ -369,6 +369,47 @@ application, such as the ones above.
 This extension does the opposite: it leaves the code of the methods alone and only takes annotations away. The two
 answer different questions and can be used in the same project.
 
+To run PIT inside `@QuarkusTest` and merge its `mutations.xml` into this extension's `mutations.xml`, add
+`pitest-maven` with JUnit 5 support, `XML` output, and a longer timeout for Quarkus startup:
+
+[source,xml]
+----
+<plugin>
+    <groupId>org.pitest</groupId>
+    <artifactId>pitest-maven</artifactId>
+    <version>1.31.0</version>
+    <dependencies>
+        <dependency>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-junit5-plugin</artifactId>
+            <version>1.2.3</version>
+        </dependency>
+    </dependencies>
+    <configuration>
+        <outputFormats>
+            <outputFormat>XML</outputFormat>
+        </outputFormats>
+        <timeoutConstant>60000</timeoutConstant>
+        <jvmArgs>
+            <jvmArg>-Dquarkus.mutation-testing.enabled=false</jvmArg>
+        </jvmArgs>
+    </configuration>
+</plugin>
+----
+
+Then run PIT and point `quarkus.mutation-testing.report.pit-xml` at PIT's report file or directory (whether PIT writes
+directly to `target/pit-reports/mutations.xml` or to timestamped subdirectories under `target/pit-reports`):
+
+[source,bash]
+----
+mvn test-compile org.pitest:pitest-maven:mutationCoverage
+mvn test -Dquarkus.mutation-testing.enabled=true \
+  -Dquarkus.mutation-testing.report.pit-xml=pit-reports
+----
+
+`target/mutation-testing/mutations.xml` then holds both PIT's mutants and this extension's annotation mutants in one
+report.
+
 == What a run costs
 
 A mutant does not start the application again. It repeats the test classes that reach its method, so a test class

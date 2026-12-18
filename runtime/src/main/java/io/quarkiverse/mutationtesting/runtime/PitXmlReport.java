@@ -1,11 +1,18 @@
 package io.quarkiverse.mutationtesting.runtime;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import io.quarkiverse.mutationtesting.runtime.MutationReport.Entry;
 import io.quarkiverse.mutationtesting.runtime.MutationReport.Status;
@@ -119,5 +126,82 @@ public final class PitXmlReport {
     private static String element(String name, String text) {
         return "<" + name + ">" + text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("'", "&apos;").replace("\"", "&quot;") + "</" + name + ">";
+    }
+
+    /**
+     * Resolves a PIT {@code mutations.xml} file from a file path, a directory containing {@code mutations.xml},
+     * or a directory containing timestamped PIT report subdirectories (picking the most recent one).
+     */
+    public static Path resolvePitXml(Path path) throws IOException {
+        if (path == null || !Files.exists(path)) {
+            return null;
+        }
+        if (Files.isRegularFile(path)) {
+            return path;
+        }
+        if (!Files.isDirectory(path)) {
+            return null;
+        }
+        Path direct = path.resolve(FILE);
+        if (Files.isRegularFile(direct)) {
+            return direct;
+        }
+        try (Stream<Path> entries = Files.list(path)) {
+            return entries.filter(Files::isDirectory)
+                    .map(dir -> dir.resolve(FILE))
+                    .filter(Files::isRegularFile)
+                    .max(Comparator.comparing(PitXmlReport::lastModifiedTime)
+                            .thenComparing(file -> file.getParent().getFileName().toString()))
+                    .orElse(null);
+        }
+    }
+
+    private static FileTime lastModifiedTime(Path file) {
+        try {
+            return Files.getLastModifiedTime(file);
+        } catch (IOException e) {
+            return FileTime.fromMillis(0);
+        }
+    }
+
+    /**
+     * Merges a PIT {@code mutations.xml} file (or directory) into this extension's XML report lines, returning
+     * {@code ownLines} unchanged when no PIT report exists at {@code pitPath}.
+     */
+    public static List<String> merge(List<String> ownLines, Path pitPath) throws IOException {
+        Path resolved = resolvePitXml(pitPath);
+        if (resolved == null) {
+            return ownLines;
+        }
+        return merge(ownLines, Files.readAllLines(resolved, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Merges PIT's {@code mutations.xml} lines and this extension's XML report lines into a single valid
+     * {@code mutations.xml} document.
+     */
+    public static List<String> merge(List<String> ownLines, List<String> pitLines) {
+        List<String> merged = new ArrayList<>();
+        merged.add("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+        merged.add("<mutations>");
+        addMutationElements(pitLines, merged);
+        addMutationElements(ownLines, merged);
+        merged.add("</mutations>");
+        return merged;
+    }
+
+    private static void addMutationElements(List<String> lines, List<String> target) {
+        if (lines == null) {
+            return;
+        }
+        for (String line : lines) {
+            String stripped = line.replaceFirst("^\\s*<\\?xml[^>]*\\?>\\s*", "")
+                    .replace("<mutations>", "")
+                    .replace("</mutations>", "")
+                    .replace("<mutations/>", "");
+            if (!stripped.isBlank()) {
+                target.add(stripped);
+            }
+        }
     }
 }

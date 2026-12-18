@@ -124,6 +124,13 @@ public interface MutationTestingBuildTimeConfig {
          */
         @WithDefault("mutation-testing")
         String directory();
+
+        /**
+         * Path to a PIT {@code mutations.xml} file or a PIT reports directory (including timestamped
+         * subdirectories) to merge into this extension's {@code mutations.xml}. A relative path is resolved
+         * against the build directory ({@code target} with Maven, {@code build} with Gradle).
+         */
+        Optional<String> pitXml();
     }
 
     interface Mutators {

@@ -64,6 +64,11 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
     public static final String REPORT_PROPERTY = "io.quarkiverse.mutationtesting.report-file";
 
     /**
+     * Path to a PIT {@code mutations.xml} file or report directory to merge when the run ends.
+     */
+    public static final String PIT_XML_PROPERTY = "io.quarkiverse.mutationtesting.pit-xml";
+
+    /**
      * The file next to the report that names the tests that passed before the mutants and failed after
      * them, one in every line.
      */
@@ -142,6 +147,9 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
     public Stream<ClassTemplateInvocationContext> provideClassTemplateInvocationContexts(ExtensionContext context) {
         Class<?> testClass = context.getRequiredTestClass();
         MutationRun run = AnnotationSupport.findAnnotation(testClass, MutationRun.class).orElseThrow();
+        if (!run.pitXml().isEmpty()) {
+            System.setProperty(PIT_XML_PROPERTY, run.pitXml());
+        }
         Thresholds thresholds = new Thresholds(run.failUnder(), run.failOnUncovered());
         if (thresholds.areSet() && System.getProperty(ONLY_MUTANT_PROPERTY) == null
                 && System.getProperty(ONLY_CLASSES_PROPERTY) == null) {
