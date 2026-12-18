@@ -16,20 +16,21 @@ import io.quarkiverse.mutationtesting.runtime.MutationTestingBuildTimeConfig.Sco
  * @param onlyClasses when present, restricts mutation to these top-level classes
  */
 record MutantSelection(boolean security, boolean transaction, boolean validation, boolean interceptorBindings,
-        List<String> includeClasses, List<String> excludeClasses, Optional<Set<String>> onlyClasses) {
+        boolean methodBody, List<String> includeClasses, List<String> excludeClasses,
+        Optional<Set<String>> onlyClasses) {
 
     MutantSelection(boolean security, boolean transaction, boolean validation, List<String> includeClasses,
             List<String> excludeClasses) {
-        this(security, transaction, validation, true, includeClasses, excludeClasses, Optional.empty());
+        this(security, transaction, validation, true, false, includeClasses, excludeClasses, Optional.empty());
     }
 
     MutantSelection(boolean security, boolean transaction, boolean validation, List<String> includeClasses,
             List<String> excludeClasses, Optional<Set<String>> onlyClasses) {
-        this(security, transaction, validation, true, includeClasses, excludeClasses, onlyClasses);
+        this(security, transaction, validation, true, false, includeClasses, excludeClasses, onlyClasses);
     }
 
     static MutantSelection everything() {
-        return new MutantSelection(true, true, true, true, List.of(), List.of(), Optional.empty());
+        return new MutantSelection(true, true, true, true, false, List.of(), List.of(), Optional.empty());
     }
 
     /**
@@ -45,6 +46,7 @@ record MutantSelection(boolean security, boolean transaction, boolean validation
     static MutantSelection of(MutationTestingBuildTimeConfig config) {
         return new MutantSelection(config.mutators().security(), config.mutators().transaction(),
                 config.mutators().validation(), config.mutators().interceptorBindings(),
+                config.mutators().methodBody(),
                 config.includeClasses().orElse(List.of()), config.excludeClasses().orElse(List.of()), Optional.empty());
     }
 
@@ -54,6 +56,7 @@ record MutantSelection(boolean security, boolean transaction, boolean validation
                 : Optional.empty();
         return new MutantSelection(config.mutators().security(), config.mutators().transaction(),
                 config.mutators().validation(), config.mutators().interceptorBindings(),
+                config.mutators().methodBody(),
                 config.includeClasses().orElse(List.of()), config.excludeClasses().orElse(List.of()), onlyClasses);
     }
 

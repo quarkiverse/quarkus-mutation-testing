@@ -29,6 +29,8 @@ public final class ActiveMutant {
 
     public static final int ON_CONFIG = -4;
 
+    public static final int ON_METHOD_BODY = -5;
+
     private static final String FIELD_SUFFIX = "@field";
 
     private ActiveMutant() {
@@ -168,7 +170,7 @@ public final class ActiveMutant {
         }
 
         int at = annotation.lastIndexOf('@');
-        if (parameterIndex == ON_METHOD) {
+        if (parameterIndex == ON_METHOD || parameterIndex == ON_METHOD_BODY) {
             return at < 0 ? annotation : null;
         }
 

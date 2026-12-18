@@ -21,6 +21,7 @@ public final class SwitchableInterceptorChain {
     static final Set<String> DEDICATED_BINDINGS = Set.of(
             "jakarta.transaction.Transactional",
             SwitchableTransactional.class.getName(),
+            SwitchableMethodBody.class.getName(),
             "jakarta.annotation.security.RolesAllowed",
             "jakarta.annotation.security.DenyAll",
             "jakarta.annotation.security.PermitAll",

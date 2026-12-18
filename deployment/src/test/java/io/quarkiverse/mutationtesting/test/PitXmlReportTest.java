@@ -188,4 +188,22 @@ class PitXmlReportTest {
                 .contains("<mutator>RemoveInterceptorBinding</mutator>",
                         "<description>removed @CacheResult from the method</description>");
     }
+
+    @Test
+    void writesMethodBodyMutantsUnderReplaceMethodBody() {
+        List<Entry> entries = List.of(
+                new Entry(new Mutant(SERVICE, "cancel", "()V", "method-body(void)",
+                        ActiveMutant.ON_METHOD_BODY), Status.SURVIVED, "com.acme.OrderTest"),
+                new Entry(new Mutant(SERVICE, "total", "()I", "method-body(0)",
+                        ActiveMutant.ON_METHOD_BODY), Status.KILLED, ROLLS_BACK));
+        List<String> sources = List.of(
+                SERVICE + "\tcancel\t()V\tOrderService.java\t21",
+                SERVICE + "\ttotal\t()I\tOrderService.java\t28");
+
+        List<String> xml = PitXmlReport.lines(entries, sources, List.of());
+        assertThat(xml.get(2)).contains("<mutator>ReplaceMethodBody</mutator>",
+                "<description>removed body of void method</description>");
+        assertThat(xml.get(3)).contains("<mutator>ReplaceMethodBody</mutator>",
+                "<description>replaced body of method with 0</description>");
+    }
 }

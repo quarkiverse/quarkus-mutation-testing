@@ -160,6 +160,12 @@ public interface MutationTestingBuildTimeConfig {
          */
         @WithDefault("true")
         boolean interceptorBindings();
+
+        /**
+         * Whether the bodies of CDI bean business methods are replaced with fixed values (extreme mutation).
+         */
+        @WithDefault("false")
+        boolean methodBody();
     }
 
     /**

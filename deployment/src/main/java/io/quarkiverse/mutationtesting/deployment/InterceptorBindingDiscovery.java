@@ -34,6 +34,7 @@ final class InterceptorBindingDiscovery {
             DotNames.PERMISSIONS_ALLOWED_LIST,
             DotNames.TRANSACTIONAL,
             DotNames.SWITCHABLE_TRANSACTIONAL,
+            DotNames.SWITCHABLE_METHOD_BODY,
             DotNames.METHOD_VALIDATED,
             DotNames.MICROMETER_COUNTED,
             DotNames.MICROMETER_TIMED,

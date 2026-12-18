@@ -202,9 +202,16 @@ application. A kind can be switched off, and the classes can be chosen by name o
 ----
 quarkus.mutation-testing.mutators.transaction=false
 quarkus.mutation-testing.mutators.interceptor-bindings=false
+quarkus.mutation-testing.mutators.method-body=true
 quarkus.mutation-testing.include-classes=org.acme.orders.**
 quarkus.mutation-testing.exclude-classes=LegacyOrderResource
 ----
+
+`quarkus.mutation-testing.mutators.method-body` is disabled by default. When enabled, it also adds extreme
+mutation to non-final business methods of application CDI beans by replacing their bodies at run time with
+nothing (for `void`), `false`, `0`, an empty collection/`Optional`, or `null` when invoked through the
+container (private methods, `final` methods/classes, and self-invocations inside the same class are out of
+reach).
 
 A mutant that is not chosen does not appear in the report.
 
