@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,6 +37,12 @@ public final class MutantCoverage {
      */
     public static final String CURRENT_TEST_NAME_PROPERTY = "io.quarkiverse.mutationtesting.current-test-name";
 
+    public static final String TX_ACTIVITY_FILE_PROPERTY = "io.quarkiverse.mutationtesting.tx-activity-file";
+
+    static final String TRANSACTION_WORK_PREFIX = "#tx-work";
+
+    static final String TRANSACTION_OBSERVED_PREFIX = "#tx-observed";
+
     private static final Set<String> RECORDED = ConcurrentHashMap.newKeySet();
 
     private MutantCoverage() {
@@ -62,6 +69,69 @@ public final class MutantCoverage {
 
     static void reachedField(String className, String fieldName) {
         recordTarget(className + "#" + fieldName + "@field");
+    }
+
+    static boolean isRecordingTransactionActivity() {
+        return System.getProperty(TX_ACTIVITY_FILE_PROPERTY) != null;
+    }
+
+    static void recordedTransactionWork(String className, String methodName, List<String> parameterTypes) {
+        recordPrefixedMethod(TRANSACTION_WORK_PREFIX, className, methodName, parameterTypes);
+    }
+
+    static void recordedClassTransactionWork(String className) {
+        recordPrefixed(TRANSACTION_WORK_PREFIX, className);
+    }
+
+    static void recordedTransactionObserved(String className, String methodName, List<String> parameterTypes) {
+        recordPrefixedMethod(TRANSACTION_OBSERVED_PREFIX, className, methodName, parameterTypes);
+    }
+
+    static void recordedClassTransactionObserved(String className) {
+        recordPrefixed(TRANSACTION_OBSERVED_PREFIX, className);
+    }
+
+    public static Set<String> transactionWorkTargets(List<String> lines) {
+        return prefixedTargets(TRANSACTION_WORK_PREFIX, lines);
+    }
+
+    public static Set<String> transactionObservedTargets(List<String> lines) {
+        return prefixedTargets(TRANSACTION_OBSERVED_PREFIX, lines);
+    }
+
+    private static Set<String> prefixedTargets(String prefix, List<String> lines) {
+        Set<String> targets = new LinkedHashSet<>();
+        for (String line : lines) {
+            String[] columns = line.split("\t", 3);
+            if (columns.length >= 2 && prefix.equals(columns[0])) {
+                targets.add(columns[1]);
+            }
+        }
+        return targets;
+    }
+
+    private static void recordPrefixedMethod(String prefix, String className, String methodName,
+            List<String> parameterTypes) {
+        String method = className + "#" + methodName;
+        recordPrefixed(prefix, method);
+        if (parameterTypes != null) {
+            recordPrefixed(prefix, method + "(" + String.join(",", parameterTypes) + ")");
+        }
+    }
+
+    private static void recordPrefixed(String prefix, String target) {
+        String file = System.getProperty(TX_ACTIVITY_FILE_PROPERTY);
+        if (file == null) {
+            return;
+        }
+        Path path = Path.of(file);
+        if (!Files.exists(path)) {
+            RECORDED.clear();
+        }
+        String line = prefix + "\t" + target;
+        if (RECORDED.add(file + "\t" + line)) {
+            append(path, line);
+        }
     }
 
     static void reachedConfig(String key) {

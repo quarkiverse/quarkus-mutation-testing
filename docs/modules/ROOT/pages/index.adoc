@@ -142,6 +142,10 @@ nothing about the mutant.
 |Not switched
 |The extension cannot take this annotation away while the application is running. The summary says why.
 |Nothing for now. See <<not-mutated>>.
+
+|Likely equivalent
+|A surviving `@Transactional` mutant whose method did not perform transactional work during the reference run.
+|Excluded from the mutation score and `mutations.xml` by default. Set `quarkus.mutation-testing.mark-likely-equivalent=false` to keep them as survived.
 |===
 
 The same results are written to `mutation-testing/mutations.tsv` in the build directory (`target` with Maven, `build`

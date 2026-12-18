@@ -69,7 +69,12 @@ public final class MutationReport {
         /**
          * The mutant was suppressed by annotation or configuration.
          */
-        SUPPRESSED
+        SUPPRESSED,
+
+        /**
+         * A surviving mutant whose method did not perform transactional work in any reference test.
+         */
+        LIKELY_EQUIVALENT
     }
 
     /**
@@ -240,6 +245,42 @@ public final class MutationReport {
     }
 
     /**
+     * Marks surviving {@code @Transactional} mutants whose methods did not perform transactional work in
+     * {@code transactionWorkTargets} as {@link Status#LIKELY_EQUIVALENT}.
+     */
+    public static List<Entry> markLikelyEquivalent(List<Entry> entries, Set<String> transactionWorkTargets) {
+        Set<String> all = new LinkedHashSet<>();
+        for (Entry entry : entries) {
+            all.add(entry.mutant().method());
+        }
+        return markLikelyEquivalent(entries, all, transactionWorkTargets);
+    }
+
+    /**
+     * Marks surviving {@code @Transactional} mutants whose methods were observed running in
+     * {@code observedTargets} without performing transactional work in {@code transactionWorkTargets} as
+     * {@link Status#LIKELY_EQUIVALENT}.
+     */
+    public static List<Entry> markLikelyEquivalent(List<Entry> entries, Set<String> observedTargets,
+            Set<String> transactionWorkTargets) {
+        List<Entry> updated = new ArrayList<>(entries.size());
+        for (Entry entry : entries) {
+            Mutant mutant = entry.mutant();
+            if (entry.status() == Status.SURVIVED
+                    && SwitchableTransaction.TRANSACTIONAL.equals(mutant.annotation())
+                    && (mutant.parameterIndex() == ActiveMutant.ON_METHOD
+                            || mutant.parameterIndex() == ActiveMutant.ON_CLASS)
+                    && observedTargets.contains(mutant.method())
+                    && !transactionWorkTargets.contains(mutant.method())) {
+                updated.add(new Entry(mutant, Status.LIKELY_EQUIVALENT, "no transactional write observed"));
+            } else {
+                updated.add(entry);
+            }
+        }
+        return updated;
+    }
+
+    /**
      * The lines that tell the result of the run to the person who started it.
      *
      * @param nonRepeatableTests the tests that passed before the mutants and failed after them
@@ -251,6 +292,7 @@ public final class MutationReport {
         List<String> undecided = new ArrayList<>();
         List<String> notSwitched = new ArrayList<>();
         List<String> suppressed = new ArrayList<>();
+        List<String> likelyEquivalent = new ArrayList<>();
         for (Entry entry : entries) {
             count[entry.status().ordinal()]++;
             Mutant mutant = entry.mutant();
@@ -313,12 +355,17 @@ public final class MutationReport {
                         ? "Suppressed for " + place + ": "
                         : "Suppressed for " + place + ", which is " + annotation + ": ")
                         + entry.detail() + (entry.detail().endsWith(".") ? "" : "."));
+                case LIKELY_EQUIVALENT -> likelyEquivalent.add((onConfig || onMethodBody
+                        ? "Likely equivalent for " + place + ": "
+                        : "Likely equivalent for " + place + ", which is " + annotation + ": ")
+                        + entry.detail() + (entry.detail().endsWith(".") ? "" : "."));
                 default -> {
                 }
             }
         }
         List<String> lines = new ArrayList<>();
         int suppressedCount = count[Status.SUPPRESSED.ordinal()];
+        int likelyEquivalentCount = count[Status.LIKELY_EQUIVALENT.ordinal()];
         lines.add("Mutation testing: " + entries.size() + " mutants, "
                 + count[Status.KILLED.ordinal()] + " killed, "
                 + count[Status.SURVIVED.ordinal()] + " survived, "
@@ -326,12 +373,14 @@ public final class MutationReport {
                 + count[Status.NO_COVERAGE.ordinal()] + " without coverage, "
                 + count[Status.NOT_RUN.ordinal()] + " not run, "
                 + count[Status.NOT_SWITCHED.ordinal()] + " not switched"
-                + (suppressedCount > 0 ? ", " + suppressedCount + " suppressed" : ""));
+                + (suppressedCount > 0 ? ", " + suppressedCount + " suppressed" : "")
+                + (likelyEquivalentCount > 0 ? ", " + likelyEquivalentCount + " likely equivalent" : ""));
         lines.addAll(survived);
         lines.addAll(withoutCoverage);
         lines.addAll(undecided);
         lines.addAll(notSwitched);
         lines.addAll(suppressed);
+        lines.addAll(likelyEquivalent);
         if (count[Status.NOT_RUN.ordinal()] > 0) {
             lines.add("The run reached quarkus.mutation-testing.max-mutants or quarkus.mutation-testing.time-budget"
                     + " before it tried " + count[Status.NOT_RUN.ordinal()] + " of the mutants that the tests reach.");

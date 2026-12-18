@@ -98,6 +98,8 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
      */
     static final String THRESHOLD_FAILURE_PROPERTY = "io.quarkiverse.mutationtesting.threshold-failure";
 
+    static final String MARK_LIKELY_EQUIVALENT_PROPERTY = "io.quarkiverse.mutationtesting.mark-likely-equivalent";
+
     /**
      * Named with a string, and not with this class, because the test classes of different test profiles do
      * not see the same class.
@@ -113,6 +115,9 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
         if (coverageNextTo(reportFile).toString().equals(System.getProperty(MutantCoverage.FILE_PROPERTY))) {
             System.clearProperty(MutantCoverage.FILE_PROPERTY);
         }
+        if (txActivityNextTo(reportFile).toString().equals(System.getProperty(MutantCoverage.TX_ACTIVITY_FILE_PROPERTY))) {
+            System.clearProperty(MutantCoverage.TX_ACTIVITY_FILE_PROPERTY);
+        }
     }
 
     /**
@@ -125,7 +130,8 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
             return;
         }
         try {
-            thresholds.failure(MutationReport.read(reportFile)).ifPresent(reason -> {
+            List<Entry> entries = finalizeLikelyEquivalent(reportFile);
+            thresholds.failure(entries).ifPresent(reason -> {
                 System.setProperty(THRESHOLD_FAILURE_PROPERTY, reason);
                 throw new AssertionFailedError(reason);
             });
@@ -134,8 +140,33 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
         }
     }
 
+    static List<Entry> finalizeLikelyEquivalent(Path reportFile) throws IOException {
+        List<Entry> entries = MutationReport.read(reportFile);
+        if (!Boolean.parseBoolean(System.getProperty(MARK_LIKELY_EQUIVALENT_PROPERTY, "true"))
+                || System.getProperty(ONLY_MUTANT_PROPERTY) != null
+                || System.getProperty(ONLY_CLASSES_PROPERTY) != null) {
+            return entries;
+        }
+        Path activityFile = txActivityNextTo(reportFile);
+        if (!Files.exists(activityFile)) {
+            return entries;
+        }
+        List<String> activityLines = Files.readAllLines(activityFile, StandardCharsets.UTF_8);
+        Set<String> observed = MutantCoverage.transactionObservedTargets(activityLines);
+        Set<String> txWork = MutantCoverage.transactionWorkTargets(activityLines);
+        List<Entry> updated = MutationReport.markLikelyEquivalent(entries, observed, txWork);
+        if (!updated.equals(entries)) {
+            MutationReport.write(reportFile, updated);
+        }
+        return updated;
+    }
+
     static Path coverageNextTo(Path reportFile) {
         return reportFile.resolveSibling("coverage.tsv");
+    }
+
+    static Path txActivityNextTo(Path reportFile) {
+        return reportFile.resolveSibling("transaction-activity.tsv");
     }
 
     @Override
@@ -149,6 +180,19 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
         MutationRun run = AnnotationSupport.findAnnotation(testClass, MutationRun.class).orElseThrow();
         if (!run.pitXml().isEmpty()) {
             System.setProperty(PIT_XML_PROPERTY, run.pitXml());
+        }
+        System.setProperty(MARK_LIKELY_EQUIVALENT_PROPERTY, Boolean.toString(run.markLikelyEquivalent()));
+        Path reportPath = Path.of(run.report());
+        if (run.markLikelyEquivalent()) {
+            Path activityFile = txActivityNextTo(reportPath);
+            if (!reportPath.toString().equals(System.getProperty(REPORT_PROPERTY))) {
+                try {
+                    Files.deleteIfExists(activityFile);
+                } catch (IOException e) {
+                    throw new UncheckedIOException("Could not reset transaction activity in " + activityFile, e);
+                }
+            }
+            System.setProperty(MutantCoverage.TX_ACTIVITY_FILE_PROPERTY, activityFile.toString());
         }
         Thresholds thresholds = new Thresholds(run.failUnder(), run.failOnUncovered());
         if (thresholds.areSet() && System.getProperty(ONLY_MUTANT_PROPERTY) == null

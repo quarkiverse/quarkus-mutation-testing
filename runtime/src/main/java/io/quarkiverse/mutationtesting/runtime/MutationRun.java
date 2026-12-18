@@ -51,4 +51,10 @@ public @interface MutationRun {
      * Path to a PIT {@code mutations.xml} file or directory to merge with this run's XML report.
      */
     String pitXml() default "";
+
+    /**
+     * Whether surviving {@code @Transactional} mutants without observed transactional work are marked as
+     * likely equivalent.
+     */
+    boolean markLikelyEquivalent() default true;
 }

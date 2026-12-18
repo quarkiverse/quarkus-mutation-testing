@@ -1,5 +1,8 @@
 package io.quarkiverse.mutationtesting.runtime;
 
+import java.lang.reflect.Method;
+import java.util.List;
+
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
 import jakarta.interceptor.AroundInvoke;
@@ -31,7 +34,35 @@ public class SwitchableTransactionInnerInterceptor {
     @AroundInvoke
     public Object intercept(InvocationContext context) throws Exception {
         if (!SwitchableTransaction.isRemovedFrom(context)) {
-            return context.proceed();
+            if (ActiveMutant.current() != null || !MutantCoverage.isRecordingTransactionActivity()) {
+                return context.proceed();
+            }
+            Transaction tx = transactionManager.getTransaction();
+            int resourcesBefore = TransactionActivity.enlistedResourceCount(tx);
+            boolean threw = false;
+            try {
+                return context.proceed();
+            } catch (Exception | Error failure) {
+                threw = true;
+                throw failure;
+            } finally {
+                Method method = context.getMethod();
+                String className = method.getDeclaringClass().getName();
+                List<String> parameterTypes = ActiveMutant.parameterTypesOf(method);
+                Class<?> declaring = SwitchableTransaction.hasOwnAnnotation(context)
+                        ? null
+                        : SwitchableTransaction.classDeclaringTransactional(context);
+                MutantCoverage.recordedTransactionObserved(className, method.getName(), parameterTypes);
+                if (declaring != null) {
+                    MutantCoverage.recordedClassTransactionObserved(declaring.getName());
+                }
+                if (TransactionActivity.didWork(tx, resourcesBefore, threw, SwitchableTransaction.typeOf(context))) {
+                    MutantCoverage.recordedTransactionWork(className, method.getName(), parameterTypes);
+                    if (declaring != null) {
+                        MutantCoverage.recordedClassTransactionWork(declaring.getName());
+                    }
+                }
+            }
         }
         Transaction ofCaller = (Transaction) context.getContextData().get(SwitchableTransaction.CALLER_TRANSACTION);
         Transaction ofInterceptor = transactionManager.getTransaction();

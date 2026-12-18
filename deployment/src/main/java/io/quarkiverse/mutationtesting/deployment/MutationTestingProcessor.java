@@ -380,7 +380,8 @@ class MutationTestingProcessor {
             }
             transformers.produce(new BytecodeTransformerBuildItem.Builder()
                     .setClassToTransform(testClass)
-                    .setInputTransformer((className, original) -> withMutationRun(original, report, limit, thresholds, pitXml))
+                    .setInputTransformer((className, original) -> withMutationRun(original, report, limit, thresholds,
+                            pitXml, config.markLikelyEquivalent()))
                     .build());
         }
     }
@@ -401,7 +402,7 @@ class MutationTestingProcessor {
     }
 
     private static byte[] withMutationRun(byte[] original, String report, RunLimit limit, Thresholds thresholds,
-            String pitXml) {
+            String pitXml, boolean markLikelyEquivalent) {
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(original);
         List<Annotation> annotations = new ArrayList<>(model.findAttribute(Attributes.runtimeVisibleAnnotations())
@@ -411,7 +412,8 @@ class MutationTestingProcessor {
                 AnnotationElement.ofLong("timeBudgetMillis", limit.timeBudgetMillis()),
                 AnnotationElement.ofInt("failUnder", thresholds.failUnder()),
                 AnnotationElement.ofBoolean("failOnUncovered", thresholds.failOnUncovered()),
-                AnnotationElement.ofString("pitXml", pitXml)));
+                AnnotationElement.ofString("pitXml", pitXml),
+                AnnotationElement.ofBoolean("markLikelyEquivalent", markLikelyEquivalent)));
         return classFile.transformClass(model, ClassTransform
                 .dropping(element -> element instanceof RuntimeVisibleAnnotationsAttribute)
                 .andThen(ClassTransform.endHandler(builder -> builder

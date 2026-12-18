@@ -68,21 +68,24 @@ public class CurrentTestListener implements TestExecutionListener {
         String pitXml = System.clearProperty(MutantInvocations.PIT_XML_PROPERTY);
         String report = System.clearProperty(MutantInvocations.REPORT_PROPERTY);
         if (report == null) {
+            System.clearProperty(MutantInvocations.MARK_LIKELY_EQUIVALENT_PROPERTY);
             return;
         }
         MutantInvocations.forgetTheCoverageNextTo(Path.of(report));
         if (!Files.exists(Path.of(report))) {
+            System.clearProperty(MutantInvocations.MARK_LIKELY_EQUIVALENT_PROPERTY);
             return;
         }
         try {
+            List<MutationReport.Entry> entries = MutantInvocations.finalizeLikelyEquivalent(Path.of(report));
             Path nonRepeatableTests = Path.of(report).resolveSibling(MutantInvocations.NON_REPEATABLE_TESTS_FILE);
-            for (String line : MutationReport.summary(MutationReport.read(Path.of(report)),
+            for (String line : MutationReport.summary(entries,
                     Files.exists(nonRepeatableTests) ? Files.readAllLines(nonRepeatableTests) : List.of())) {
                 System.out.println(line);
             }
             Path sources = Path.of(report).resolveSibling(PitXmlReport.SOURCES_FILE);
             Path coverage = MutantInvocations.coverageNextTo(Path.of(report));
-            List<String> xml = PitXmlReport.lines(MutationReport.read(Path.of(report)),
+            List<String> xml = PitXmlReport.lines(entries,
                     Files.exists(sources) ? Files.readAllLines(sources) : List.of(),
                     Files.exists(coverage) ? Files.readAllLines(coverage) : List.of());
             if (pitXml != null && !pitXml.isBlank()) {
@@ -95,6 +98,8 @@ public class CurrentTestListener implements TestExecutionListener {
             System.out.println("Mutation report: " + report);
         } catch (IOException e) {
             System.out.println("Could not read the mutation report in " + report + ": " + e);
+        } finally {
+            System.clearProperty(MutantInvocations.MARK_LIKELY_EQUIVALENT_PROPERTY);
         }
     }
 
