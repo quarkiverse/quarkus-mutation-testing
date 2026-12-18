@@ -100,6 +100,12 @@ public final class PitXmlReport {
 
     private static String description(Mutant mutant) {
         String annotation = mutant.annotation().substring(mutant.annotation().lastIndexOf('.') + 1).replace('$', '.');
+        if (mutant.parameterIndex() == ActiveMutant.ON_CLASS) {
+            return "removed @" + annotation + " from the class";
+        }
+        if (mutant.parameterIndex() == ActiveMutant.ON_FIELD) {
+            return "removed @" + annotation + " from field " + mutant.methodName();
+        }
         return "removed @" + annotation + (mutant.parameterIndex() == ActiveMutant.ON_METHOD ? " from the method"
                 : " from parameter " + mutant.parameterIndex());
     }

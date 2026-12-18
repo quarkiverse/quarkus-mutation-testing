@@ -50,7 +50,16 @@ final class SwitchableExecutableValidator implements ExecutableValidator {
             Class<?>... groups) {
         List<Method> declared = declarationsOf(method);
         reached(declared);
-        return withoutActiveMutant(original.validateParameters(object, method, parameterValues, groups), declared);
+        if (parameterValues != null) {
+            for (int i = 0; i < parameterValues.length; i++) {
+                if (parameterValues[i] != null && hasValidOnParameter(declared, i)) {
+                    SwitchableFieldValidation.recordCoverage(parameterValues[i]);
+                }
+            }
+        }
+        Set<ConstraintViolation<T>> remaining = withoutActiveMutant(
+                original.validateParameters(object, method, parameterValues, groups), declared);
+        return SwitchableFieldValidation.withoutActiveFieldMutant(remaining, method, parameterValues, null);
     }
 
     @Override
@@ -58,7 +67,31 @@ final class SwitchableExecutableValidator implements ExecutableValidator {
             Class<?>... groups) {
         List<Method> declared = declarationsOf(method);
         reached(declared);
-        return withoutActiveMutant(original.validateReturnValue(object, method, returnValue, groups), declared);
+        if (returnValue != null && hasValidOnMethod(declared)) {
+            SwitchableFieldValidation.recordCoverage(returnValue);
+        }
+        Set<ConstraintViolation<T>> remaining = withoutActiveMutant(
+                original.validateReturnValue(object, method, returnValue, groups), declared);
+        return SwitchableFieldValidation.withoutActiveFieldMutant(remaining, method, null, returnValue);
+    }
+
+    private static boolean hasValidOnParameter(List<Method> declared, int parameterIndex) {
+        for (Method declaration : declared) {
+            if (parameterIndex < declaration.getParameterCount()
+                    && annotationOn(declaration, parameterIndex, VALID) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasValidOnMethod(List<Method> declared) {
+        for (Method declaration : declared) {
+            if (annotationOn(declaration, ActiveMutant.ON_METHOD, VALID) != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

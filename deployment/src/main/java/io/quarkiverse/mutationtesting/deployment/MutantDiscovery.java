@@ -13,6 +13,7 @@ import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.AnnotationTarget;
 import org.jboss.jandex.ClassInfo;
 import org.jboss.jandex.DotName;
+import org.jboss.jandex.FieldInfo;
 import org.jboss.jandex.IndexView;
 import org.jboss.jandex.MethodInfo;
 
@@ -55,6 +56,28 @@ final class MutantDiscovery {
         for (ClassInfo declaring : index.getKnownClasses()) {
             if (isPartOfATestClass(index, declaring) || !selection.selects(declaring.name().toString())) {
                 continue;
+            }
+            if (!declaring.hasDeclaredAnnotation(DotNames.INTERCEPTOR)) {
+                for (AnnotationInstance annotation : declaring.declaredAnnotations()) {
+                    if (annotation.runtimeVisible()
+                            && annotation.target().kind() == AnnotationTarget.Kind.CLASS
+                            && (selection.security() && SECURITY_ON_METHOD.contains(annotation.name())
+                                    || selection.transaction() && DotNames.TRANSACTIONAL.equals(annotation.name()))) {
+                        found.add(new Mutant(declaring.name().toString(), "", "", annotation.name().toString(),
+                                ActiveMutant.ON_CLASS));
+                    }
+                }
+            }
+            if (selection.validation()) {
+                for (FieldInfo field : declaring.fields()) {
+                    for (AnnotationInstance annotation : field.annotations()) {
+                        if (annotation.runtimeVisible()
+                                && (DotNames.VALID.equals(annotation.name()) || isConstraint(annotation.name()))) {
+                            found.add(new Mutant(declaring.name().toString(), field.name(), field.type().descriptor(),
+                                    annotation.name().toString(), ActiveMutant.ON_FIELD));
+                        }
+                    }
+                }
             }
             for (MethodInfo method : declaring.methods()) {
                 for (AnnotationInstance annotation : method.annotations()) {
@@ -117,6 +140,16 @@ final class MutantDiscovery {
 
     private static Switchability switchability(IndexView index, Mutant mutant) {
         DotName annotation = DotName.createSimple(mutant.annotation());
+        if (mutant.parameterIndex() == ActiveMutant.ON_CLASS) {
+            return SECURITY_ON_METHOD.contains(annotation) || DotNames.TRANSACTIONAL.equals(annotation)
+                    ? Switchability.SWITCHABLE
+                    : Switchability.NO_SWITCH_FOR_ANNOTATION;
+        }
+        if (mutant.parameterIndex() == ActiveMutant.ON_FIELD) {
+            return DotNames.VALID.equals(annotation) || isConstraint(annotation) && !mutant.annotation().contains("$")
+                    ? Switchability.SWITCHABLE
+                    : Switchability.NO_SWITCH_FOR_ANNOTATION;
+        }
         boolean onMethod = mutant.parameterIndex() == ActiveMutant.ON_METHOD;
         boolean security = onMethod && SECURITY_ON_METHOD.contains(annotation);
         boolean transaction = onMethod && DotNames.TRANSACTIONAL.equals(annotation);

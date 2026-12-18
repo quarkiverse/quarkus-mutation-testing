@@ -75,6 +75,20 @@ public class ClassLevelSecuritySwitchTest {
     }
 
     @Test
+    public void activeMutantRemovesSecurityOfTheClassForMethodsWithoutTheirOwnAnnotation() {
+        RestAssured.get("/users/open").then().statusCode(401);
+        as("guest").get("/users/open").then().statusCode(403);
+        as("user").get("/users/open").then().statusCode(200);
+
+        System.setProperty(ActiveMutant.PROPERTY, UsersResource.class.getName() + ":" + RolesAllowed.class.getName());
+
+        RestAssured.get("/users/open").then().statusCode(200);
+        as("guest").get("/users/open").then().statusCode(200);
+        as("user").get("/users/admin").then().statusCode(403);
+        RestAssured.get("/users/admin").then().statusCode(401);
+    }
+
+    @Test
     public void thePermissionsOfTheClassApplyWhileTheMutantIsActive() {
         withPermissions("orders:read").get("/permissions/denied").then().statusCode(403);
 
@@ -116,6 +130,12 @@ public class ClassLevelSecuritySwitchTest {
         @RolesAllowed("admin")
         public String admin() {
             return "admin";
+        }
+
+        @GET
+        @Path("/open")
+        public String openToUsers() {
+            return "open";
         }
     }
 

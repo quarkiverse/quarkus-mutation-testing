@@ -11,9 +11,11 @@ import org.jboss.jandex.AnnotationTarget;
 import org.jboss.jandex.AnnotationValue;
 import org.jboss.jandex.ClassInfo;
 import org.jboss.jandex.DotName;
+import org.jboss.jandex.FieldInfo;
 import org.jboss.jandex.IndexView;
 import org.jboss.jandex.MethodInfo;
 
+import io.quarkiverse.mutationtesting.runtime.ActiveMutant;
 import io.quarkiverse.mutationtesting.runtime.Mutant;
 import io.quarkiverse.mutationtesting.runtime.MutationTestingBuildTimeConfig;
 import io.quarkiverse.mutationtesting.runtime.MutationTestingBuildTimeConfig.Suppression;
@@ -61,6 +63,11 @@ final class MutantSuppressions {
         }
         int hash = trimmed.indexOf('#');
         if (hash < 0) {
+            int colon = trimmed.indexOf(':');
+            if (colon >= 0) {
+                return ClassPatterns.select(List.of(trimmed.substring(0, colon)), List.of(), mutant.className())
+                        && matchesAnnotation(mutant.annotation(), trimmed.substring(colon + 1));
+            }
             return ClassPatterns.select(List.of(trimmed), List.of(), mutant.className());
         }
         String classPattern = trimmed.substring(0, hash);
@@ -80,11 +87,22 @@ final class MutantSuppressions {
     private static String findReason(IndexView index, Mutant mutant, List<Rule> rules) {
         ClassInfo declaring = index == null ? null : index.getClassByName(DotName.createSimple(mutant.className()));
         if (declaring != null) {
-            MethodInfo method = findMethod(declaring, mutant);
-            if (method != null) {
-                String methodReason = matchAnnotations(suppressionsOn(method.declaredAnnotations()), mutant.annotation());
-                if (methodReason != null) {
-                    return methodReason;
+            if (mutant.parameterIndex() == ActiveMutant.ON_FIELD) {
+                FieldInfo field = declaring.field(mutant.methodName());
+                if (field != null) {
+                    String fieldReason = matchAnnotations(suppressionsOn(field.annotations()), mutant.annotation());
+                    if (fieldReason != null) {
+                        return fieldReason;
+                    }
+                }
+            } else {
+                MethodInfo method = findMethod(declaring, mutant);
+                if (method != null) {
+                    String methodReason = matchAnnotations(suppressionsOn(method.declaredAnnotations()),
+                            mutant.annotation());
+                    if (methodReason != null) {
+                        return methodReason;
+                    }
                 }
             }
             String classReason = matchAnnotations(suppressionsOn(declaring.declaredAnnotations()), mutant.annotation());

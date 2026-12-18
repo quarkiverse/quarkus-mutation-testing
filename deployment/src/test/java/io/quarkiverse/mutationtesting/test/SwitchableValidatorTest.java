@@ -11,6 +11,7 @@ import jakarta.inject.Inject;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
+import jakarta.validation.Validator;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -31,14 +32,17 @@ public class SwitchableValidatorTest {
 
     @RegisterExtension
     static final QuarkusExtensionTest unitTest = new QuarkusExtensionTest()
-            .withApplicationRoot(jar -> jar.addClasses(ValidatedResource.class, Registry.class, Item.class, Catalog.class,
-                    ShelfCatalog.class));
+            .withApplicationRoot(jar -> jar.addClasses(ValidatedResource.class, Registry.class, Item.class,
+                    Shipment.class, Catalog.class, ShelfCatalog.class));
 
     @Inject
     Registry registry;
 
     @Inject
     Catalog catalog;
+
+    @Inject
+    Validator validator;
 
     @AfterEach
     public void switchOff() {
@@ -112,6 +116,30 @@ public class SwitchableValidatorTest {
         assertThat(violationsOf(() -> catalog.title("abc"))).hasSize(1);
     }
 
+    @Test
+    public void activeMutantRemovesFieldConstraintValidatedDirectlyAndViaMethodParameter() {
+        Shipment invalidReference = new Shipment("", new Item("book"));
+        assertThat(validator.validate(invalidReference)).hasSize(1);
+        assertThatThrownBy(() -> registry.ship(invalidReference)).isInstanceOf(ConstraintViolationException.class);
+
+        switchOnField(Shipment.class, "reference", NotBlank.class);
+        assertThat(validator.validate(invalidReference)).isEmpty();
+        assertThat(registry.ship(invalidReference)).isEqualTo("");
+        assertThat(validator.validate(new Shipment("ref", new Item("")))).hasSize(1);
+    }
+
+    @Test
+    public void activeMutantRemovesValidCascadeOfField() {
+        Shipment invalidItem = new Shipment("ref", new Item(""));
+        assertThat(validator.validate(invalidItem)).hasSize(1);
+        assertThatThrownBy(() -> registry.ship(invalidItem)).isInstanceOf(ConstraintViolationException.class);
+
+        switchOnField(Shipment.class, "item", Valid.class);
+        assertThat(validator.validate(invalidItem)).isEmpty();
+        assertThat(registry.ship(invalidItem)).isEqualTo("ref");
+        assertThat(validator.validate(new Shipment("", new Item("")))).hasSize(1);
+    }
+
     private static Set<ConstraintViolation<?>> violationsOf(ThrowingCallable call) {
         return catchThrowableOfType(ConstraintViolationException.class, call).getConstraintViolations();
     }
@@ -119,6 +147,11 @@ public class SwitchableValidatorTest {
     private static void switchOn(Class<?> type, String method, Class<?> annotation, int parameter) {
         System.setProperty(ActiveMutant.PROPERTY,
                 type.getName() + "#" + method + ":" + annotation.getName() + "@" + parameter);
+    }
+
+    private static void switchOnField(Class<?> type, String field, Class<?> annotation) {
+        System.setProperty(ActiveMutant.PROPERTY,
+                type.getName() + "#" + field + ":" + annotation.getName() + "@field");
     }
 
     @Path("/validated")
@@ -153,6 +186,24 @@ public class SwitchableValidatorTest {
         @NotNull
         public String find(String name) {
             return null;
+        }
+
+        public String ship(@Valid Shipment shipment) {
+            return shipment.reference;
+        }
+    }
+
+    public static class Shipment {
+
+        @NotBlank
+        public String reference;
+
+        @Valid
+        public Item item;
+
+        public Shipment(String reference, Item item) {
+            this.reference = reference;
+            this.item = item;
         }
     }
 

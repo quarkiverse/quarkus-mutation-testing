@@ -49,6 +49,22 @@ public final class MutantCoverage {
      * @param parameterTypes the type names of the running method, or null when they are not known
      */
     static void reached(String className, String methodName, List<String> parameterTypes) {
+        String method = className + "#" + methodName;
+        recordTarget(method);
+        if (parameterTypes != null) {
+            recordTarget(method + "(" + String.join(",", parameterTypes) + ")");
+        }
+    }
+
+    static void reachedClass(String className) {
+        recordTarget(className);
+    }
+
+    static void reachedField(String className, String fieldName) {
+        recordTarget(className + "#" + fieldName + "@field");
+    }
+
+    private static void recordTarget(String target) {
         String file = System.getProperty(FILE_PROPERTY, System.getenv(FILE_ENVIRONMENT_VARIABLE));
         if (file == null) {
             return;
@@ -62,11 +78,7 @@ public final class MutantCoverage {
             RECORDED.clear();
         }
         String name = System.getProperty(CURRENT_TEST_NAME_PROPERTY);
-        String method = className + "#" + methodName;
-        record(file, path, test, method, name);
-        if (parameterTypes != null) {
-            record(file, path, test, method + "(" + String.join(",", parameterTypes) + ")", name);
-        }
+        record(file, path, test, target, name);
     }
 
     private static void record(String file, Path path, String test, String method, String name) {

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import io.quarkiverse.mutationtesting.runtime.ActiveMutant;
 import io.quarkiverse.mutationtesting.runtime.Mutant;
 import io.quarkiverse.mutationtesting.runtime.Switchability;
 import io.quarkiverse.mutationtesting.test.discovery.Constraints;
@@ -33,8 +34,8 @@ class MutantDiscoveryTest {
     static void indexTheClasses() throws IOException {
         index = Index.of(OrderService.class, SecuredResource.class,
                 TransactionalService.class, TransactionalService.Plain.class, Constraints.class,
-                Constraints.Declared.class, Constraints.Base.class, OrderServiceTest.class,
-                OrderServiceTest.Fixture.class);
+                Constraints.Declared.class, Constraints.Base.class, Constraints.Fields.class,
+                OrderServiceTest.class, OrderServiceTest.Fixture.class);
         mutants = MutantDiscovery.mutants(index, MutantSelection.everything());
     }
 
@@ -70,8 +71,8 @@ class MutantDiscoveryTest {
             "io.quarkiverse.mutationtesting.**; io.quarkiverse.mutationtesting.test.discovery.*; ",
             "io.quarkiverse.mutationtesting.test.*; ; ",
             "io.quarkiverse.mutation.**; ; ",
-            "; SecuredResource, Constraints$Base; Constraints, Constraints$Declared, OrderService, TransactionalService, "
-                    + "TransactionalService$Plain" })
+            "; SecuredResource, Constraints$Base, Constraints$Fields; Constraints, Constraints$Declared, OrderService, "
+                    + "TransactionalService, TransactionalService$Plain" })
     void theClassesToMutateAreChosenByNameOrByPackage(String include, String exclude, String mutated) {
         MutantSelection selection = new MutantSelection(true, true, true, elements(include), elements(exclude));
 
@@ -126,7 +127,12 @@ class MutantDiscoveryTest {
             "TransactionalService$Plain#never:jakarta.transaction.Transactional, SWITCHABLE",
             "TransactionalService$Plain#later:jakarta.transaction.Transactional, SWITCHABLE",
             "TransactionalService$Plain#stage:jakarta.transaction.Transactional, SWITCHABLE",
-            "Constraints#several:jakarta.validation.constraints.Size$List@0, NO_SWITCH_FOR_ANNOTATION"
+            "Constraints#several:jakarta.validation.constraints.Size$List@0, NO_SWITCH_FOR_ANNOTATION",
+            "SecuredResource:jakarta.annotation.security.RolesAllowed, SWITCHABLE",
+            "TransactionalService:jakarta.transaction.Transactional, SWITCHABLE",
+            "Constraints$Fields#name:jakarta.validation.constraints.NotBlank@field, SWITCHABLE",
+            "Constraints$Fields#child:jakarta.validation.Valid@field, SWITCHABLE",
+            "Constraints$Fields#codes:jakarta.validation.constraints.Size$List@field, NO_SWITCH_FOR_ANNOTATION"
     })
     void aMutantIsSwitchedAtRunTimeOnlyWhenTheResultIsTheSame(String name, Switchability expected) {
         assertThat(mutants.entrySet()).filteredOn(entry -> entry.getKey().name().equals(PACKAGE + name)).singleElement()
@@ -150,9 +156,22 @@ class MutantDiscoveryTest {
         Map<Mutant, Switchability> found = MutantDiscovery.mutants(permissionsIndex, MutantSelection.everything());
 
         assertThat(found.entrySet())
-                .filteredOn(entry -> entry.getKey().className().equals(PACKAGE + simpleClassName))
+                .filteredOn(entry -> entry.getKey().className().equals(PACKAGE + simpleClassName)
+                        && entry.getKey().parameterIndex() == ActiveMutant.ON_METHOD)
                 .singleElement()
                 .extracting(Map.Entry::getValue)
                 .isEqualTo(expected);
+    }
+
+    @Test
+    void aClassLevelPermissionsAllowedAnnotationItselfIsSwitchable() throws IOException {
+        Map<Mutant, Switchability> found = MutantDiscovery.mutants(Index.of(PermittedResource.class),
+                MutantSelection.everything());
+
+        assertThat(found.entrySet())
+                .filteredOn(entry -> entry.getKey().parameterIndex() == ActiveMutant.ON_CLASS)
+                .singleElement()
+                .extracting(Map.Entry::getValue)
+                .isEqualTo(Switchability.SWITCHABLE);
     }
 }

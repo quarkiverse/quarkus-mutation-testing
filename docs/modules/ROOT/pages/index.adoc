@@ -337,12 +337,12 @@ summary.
 
 The extension takes away, one at a time:
 
-* `@RolesAllowed`, `@DenyAll`, `@Authenticated` and `@PermissionsAllowed` on a method,
-* `@Transactional` on a method,
-* `@Valid` and the constraints of `jakarta.validation.constraints` on a method or on a parameter.
+* `@RolesAllowed`, `@DenyAll`, `@Authenticated` and `@PermissionsAllowed` on a method or class,
+* `@Transactional` on a method or class,
+* `@Valid` and the constraints of `jakarta.validation.constraints` on a method, parameter, or field.
 
-It leaves alone annotations on a class or on a field, constraints of other packages, the classes of the
-dependencies of the application and the test classes.
+It leaves alone constraints of other packages, the classes of the dependencies of the application and the test
+classes.
 
 When the class of the method carries `@RolesAllowed`, `@DenyAll`, `@PermitAll`, `@Authenticated` or
 `@PermissionsAllowed` (without method parameters), that annotation applies to the method while its own is taken away,

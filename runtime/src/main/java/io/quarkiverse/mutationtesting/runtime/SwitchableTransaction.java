@@ -18,12 +18,19 @@ final class SwitchableTransaction {
     private SwitchableTransaction() {
     }
 
+    static boolean hasOwnAnnotation(InvocationContext context) {
+        return context.getMethod().getAnnotation(Transactional.class) != null;
+    }
+
     /**
-     * The kind of transaction that the called method asks for, or {@code null} when the annotation is not on
-     * the method itself.
+     * The kind of transaction that the called method or its class asks for, or {@code null} when neither
+     * has {@code @Transactional}.
      */
     static Transactional.TxType typeOf(InvocationContext context) {
         Transactional transactional = context.getMethod().getAnnotation(Transactional.class);
+        if (transactional == null) {
+            transactional = ofTheClass(context);
+        }
         return transactional == null ? null : transactional.value();
     }
 
@@ -36,10 +43,34 @@ final class SwitchableTransaction {
         return beanClass.getAnnotation(Transactional.class);
     }
 
+    static Class<?> classDeclaringTransactional(InvocationContext context) {
+        Object target = context.getTarget();
+        Class<?> current = target == null ? context.getMethod().getDeclaringClass() : target.getClass();
+        while (current != null && current != Object.class) {
+            if (current.getDeclaredAnnotation(Transactional.class) != null) {
+                return current;
+            }
+            current = current.getSuperclass();
+        }
+        return null;
+    }
+
     static boolean isRemovedFrom(InvocationContext context) {
+        return isRemovedFromMethod(context) || isRemovedFromClass(context);
+    }
+
+    static boolean isRemovedFromMethod(InvocationContext context) {
         Method method = context.getMethod();
         return TRANSACTIONAL.equals(ActiveMutant.annotationRemovedFrom(
                 method.getDeclaringClass().getName(), method.getName(),
                 ActiveMutant.parameterTypesOf(method), ActiveMutant.ON_METHOD));
+    }
+
+    static boolean isRemovedFromClass(InvocationContext context) {
+        if (hasOwnAnnotation(context)) {
+            return false;
+        }
+        Class<?> declaring = classDeclaringTransactional(context);
+        return declaring != null && TRANSACTIONAL.equals(ActiveMutant.annotationRemovedFromClass(declaring.getName()));
     }
 }
