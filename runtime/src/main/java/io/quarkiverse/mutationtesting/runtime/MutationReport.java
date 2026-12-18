@@ -254,10 +254,26 @@ public final class MutationReport {
         for (Entry entry : entries) {
             count[entry.status().ordinal()]++;
             Mutant mutant = entry.mutant();
-            String method = simpleName(mutant.className()) + "#" + mutant.methodName();
             String annotation = "@" + simpleName(mutant.annotation());
-            boolean onMethod = mutant.parameterIndex() == ActiveMutant.ON_METHOD;
-            String place = onMethod ? method : "parameter " + mutant.parameterIndex() + " of " + method;
+            int parameterIndex = mutant.parameterIndex();
+            String method = parameterIndex == ActiveMutant.ON_CLASS
+                    ? simpleName(mutant.className())
+                    : simpleName(mutant.className()) + "#" + mutant.methodName();
+            String place;
+            String noCoverageSubject;
+            if (parameterIndex == ActiveMutant.ON_CLASS) {
+                place = method;
+                noCoverageSubject = method + ", which is ";
+            } else if (parameterIndex == ActiveMutant.ON_FIELD) {
+                place = "field " + method;
+                noCoverageSubject = place + ", which is ";
+            } else if (parameterIndex == ActiveMutant.ON_METHOD) {
+                place = method;
+                noCoverageSubject = method + ", which is ";
+            } else {
+                place = "parameter " + parameterIndex + " of " + method;
+                noCoverageSubject = method + ", whose parameter " + parameterIndex + " is ";
+            }
             List<String> tests = new ArrayList<>();
             for (String test : split(entry.detail())) {
                 tests.add(simpleName(test));
@@ -265,9 +281,7 @@ public final class MutationReport {
             switch (entry.status()) {
                 case SURVIVED -> survived.add("No test notices when " + place + " is no longer " + annotation + "."
                         + (tests.isEmpty() ? "" : " Reached by: " + String.join(", ", tests)));
-                case NO_COVERAGE -> withoutCoverage.add("No test reaches " + method
-                        + (onMethod ? ", which is " : ", whose parameter " + mutant.parameterIndex() + " is ")
-                        + annotation + ".");
+                case NO_COVERAGE -> withoutCoverage.add("No test reaches " + noCoverageSubject + annotation + ".");
                 case UNDECIDED -> undecided.add("Not decided for " + place + ", which is " + annotation + ": "
                         + String.join(", ", tests) + (tests.size() == 1 ? " also fails" : " also fail")
                         + " without a mutant.");

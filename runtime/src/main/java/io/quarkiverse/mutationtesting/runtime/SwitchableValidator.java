@@ -36,18 +36,25 @@ public class SwitchableValidator implements Validator {
 
     @Override
     public <T> Set<ConstraintViolation<T>> validate(T object, Class<?>... groups) {
-        return original().validate(object, groups);
+        SwitchableFieldValidation.recordCoverage(object);
+        return SwitchableFieldValidation.withoutActiveFieldMutant(original().validate(object, groups),
+                object, object == null ? null : object.getClass());
     }
 
     @Override
     public <T> Set<ConstraintViolation<T>> validateProperty(T object, String propertyName, Class<?>... groups) {
-        return original().validateProperty(object, propertyName, groups);
+        Class<?> beanType = object == null ? null : object.getClass();
+        SwitchableFieldValidation.recordPropertyCoverage(beanType, propertyName);
+        return SwitchableFieldValidation.withoutActiveFieldMutant(original().validateProperty(object, propertyName, groups),
+                object, beanType);
     }
 
     @Override
     public <T> Set<ConstraintViolation<T>> validateValue(Class<T> beanType, String propertyName, Object value,
             Class<?>... groups) {
-        return original().validateValue(beanType, propertyName, value, groups);
+        SwitchableFieldValidation.recordPropertyCoverage(beanType, propertyName);
+        return SwitchableFieldValidation.withoutActiveFieldMutant(
+                original().validateValue(beanType, propertyName, value, groups), null, beanType);
     }
 
     @Override

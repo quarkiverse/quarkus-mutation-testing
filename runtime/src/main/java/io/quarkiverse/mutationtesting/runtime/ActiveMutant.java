@@ -23,6 +23,12 @@ public final class ActiveMutant {
 
     public static final int ON_METHOD = -1;
 
+    public static final int ON_CLASS = -2;
+
+    public static final int ON_FIELD = -3;
+
+    private static final String FIELD_SUFFIX = "@field";
+
     private ActiveMutant() {
     }
 
@@ -47,6 +53,65 @@ public final class ActiveMutant {
             Set<String> annotationNames) {
         String removed = annotationRemovedFrom(className, methodName, parameterTypes, ON_METHOD);
         return removed != null && annotationNames.contains(removed);
+    }
+
+    /**
+     * Whether the active mutant removes one of the given annotations from the given class.
+     */
+    public static boolean isAnyOfClass(String className, Set<String> annotationNames) {
+        String removed = annotationRemovedFromClass(className);
+        return removed != null && annotationNames.contains(removed);
+    }
+
+    /**
+     * The annotation that the active mutant removes from the given class, or {@code null} when the active
+     * mutant is about something else.
+     */
+    public static String annotationRemovedFromClass(String className) {
+        String active = current();
+        if (active == null) {
+            return null;
+        }
+        String prefix = className + ":";
+        if (!active.startsWith(prefix)) {
+            return null;
+        }
+        String annotation = active.substring(prefix.length());
+        return annotation.indexOf('@') < 0 ? annotation : null;
+    }
+
+    /**
+     * The annotation that the active mutant removes from the given field, or {@code null} when the active
+     * mutant is about something else.
+     */
+    public static String annotationRemovedFromField(String className, String fieldName) {
+        String active = current();
+        if (active == null || !active.endsWith(FIELD_SUFFIX)) {
+            return null;
+        }
+        String prefix = className + "#" + fieldName + ":";
+        if (!active.startsWith(prefix)) {
+            return null;
+        }
+        return active.substring(prefix.length(), active.length() - FIELD_SUFFIX.length());
+    }
+
+    static FieldMutant fieldMutant() {
+        String active = current();
+        if (active == null || !active.endsWith(FIELD_SUFFIX)) {
+            return null;
+        }
+        int hash = active.indexOf('#');
+        int colon = active.indexOf(':', hash + 1);
+        int suffixStart = active.length() - FIELD_SUFFIX.length();
+        if (hash < 0 || colon < 0 || colon >= suffixStart) {
+            return null;
+        }
+        return new FieldMutant(active.substring(0, hash), active.substring(hash + 1, colon),
+                active.substring(colon + 1, suffixStart));
+    }
+
+    record FieldMutant(String className, String fieldName, String annotation) {
     }
 
     /**

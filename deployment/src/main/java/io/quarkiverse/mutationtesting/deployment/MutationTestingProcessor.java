@@ -180,6 +180,12 @@ class MutationTestingProcessor {
                                 context.add(AnnotationInstance.builder(DotNames.SWITCHABLE_TRANSACTIONAL).build());
                             }
                         })));
+        transformers.produce(new AnnotationsTransformerBuildItem(
+                AnnotationTransformation.forClasses()
+                        .whenClass(clazz -> clazz.hasDeclaredAnnotation(DotNames.TRANSACTIONAL)
+                                && !clazz.hasDeclaredAnnotation(DotNames.INTERCEPTOR))
+                        .transform(context -> context
+                                .add(AnnotationInstance.builder(DotNames.SWITCHABLE_TRANSACTIONAL).build()))));
     }
 
     /**

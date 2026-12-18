@@ -26,13 +26,16 @@ public class SwitchableTransactionTest {
 
     @RegisterExtension
     static final QuarkusExtensionTest unitTest = new QuarkusExtensionTest()
-            .withApplicationRoot(jar -> jar.addClasses(Ledger.class, Archive.class));
+            .withApplicationRoot(jar -> jar.addClasses(Ledger.class, Archive.class, Vault.class));
 
     @Inject
     Ledger ledger;
 
     @Inject
     Archive archive;
+
+    @Inject
+    Vault vault;
 
     @Inject
     TransactionSynchronizationRegistry registry;
@@ -133,6 +136,17 @@ public class SwitchableTransactionTest {
         assertThat(statusOfTheCallerAfterFailure(archive::failWithoutRollback)).isEqualTo(Status.STATUS_MARKED_ROLLBACK);
     }
 
+    @Test
+    public void activeMutantOfTheClassRunsMethodsWithoutTheirOwnAnnotationOutOfATransaction() {
+        assertThat(vault.inClassTransaction()).isTrue();
+        assertThat(vault.inOwnTransaction()).isTrue();
+
+        System.setProperty(ActiveMutant.PROPERTY, Vault.class.getName() + ":" + Transactional.class.getName());
+
+        assertThat(vault.inClassTransaction()).isFalse();
+        assertThat(vault.inOwnTransaction()).isTrue();
+    }
+
     private int statusOfTheCallerAfterFailure() throws Exception {
         return statusOfTheCallerAfterFailure(ledger::fail);
     }
@@ -221,6 +235,23 @@ public class SwitchableTransactionTest {
         @Transactional(dontRollbackOn = IllegalStateException.class)
         public void failWithoutRollback() {
             throw new IllegalStateException("failed");
+        }
+    }
+
+    @ApplicationScoped
+    @Transactional
+    public static class Vault {
+
+        @Inject
+        TransactionSynchronizationRegistry registry;
+
+        public boolean inClassTransaction() {
+            return registry.getTransactionStatus() == Status.STATUS_ACTIVE;
+        }
+
+        @Transactional
+        public boolean inOwnTransaction() {
+            return registry.getTransactionStatus() == Status.STATUS_ACTIVE;
         }
     }
 }

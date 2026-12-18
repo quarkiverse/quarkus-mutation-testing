@@ -40,7 +40,9 @@ public class SwitchableTransactionInnerInterceptor {
             associate(ofCaller);
         }
         try {
-            Transactional ofTheClass = SwitchableTransaction.ofTheClass(context);
+            Transactional ofTheClass = SwitchableTransaction.isRemovedFromClass(context)
+                    ? null
+                    : SwitchableTransaction.ofTheClass(context);
             context.getContextData().put(SwitchableTransaction.RESULT,
                     ofTheClass == null ? context.proceed() : TransactionOfTheClass.proceed(context, ofTheClass));
         } catch (Exception | Error failure) {

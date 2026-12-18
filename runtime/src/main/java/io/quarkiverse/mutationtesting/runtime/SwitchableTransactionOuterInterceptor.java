@@ -35,6 +35,12 @@ public class SwitchableTransactionOuterInterceptor {
         Method method = context.getMethod();
         MutantCoverage.reached(method.getDeclaringClass().getName(), method.getName(),
                 ActiveMutant.parameterTypesOf(method));
+        if (!SwitchableTransaction.hasOwnAnnotation(context)) {
+            Class<?> declaring = SwitchableTransaction.classDeclaringTransactional(context);
+            if (declaring != null) {
+                MutantCoverage.reachedClass(declaring.getName());
+            }
+        }
 
         if (!SwitchableTransaction.isRemovedFrom(context)) {
             return context.proceed();

@@ -25,13 +25,18 @@ final class SwitchableSecurityCheck implements SecurityCheck {
 
     private final SecurityCheck original;
     private final SecurityCheck checkWithoutAnnotation;
+    private final SecurityCheck defaultCheck;
+    private final boolean inheritsClassCheck;
     private final String className;
     private final String methodName;
     private final List<String> parameterTypes;
 
-    SwitchableSecurityCheck(SecurityCheck original, SecurityCheck checkWithoutAnnotation, MethodDescription method) {
+    SwitchableSecurityCheck(SecurityCheck original, SecurityCheck checkWithoutAnnotation, SecurityCheck defaultCheck,
+            boolean inheritsClassCheck, MethodDescription method) {
         this.original = original;
         this.checkWithoutAnnotation = checkWithoutAnnotation;
+        this.defaultCheck = defaultCheck;
+        this.inheritsClassCheck = inheritsClassCheck;
         this.className = method.getClassName();
         this.methodName = method.getMethodName();
         this.parameterTypes = method.getParameterTypes() == null ? null : Arrays.asList(method.getParameterTypes());
@@ -77,6 +82,12 @@ final class SwitchableSecurityCheck implements SecurityCheck {
 
     private SecurityCheck current() {
         MutantCoverage.reached(className, methodName, parameterTypes);
+        if (inheritsClassCheck) {
+            MutantCoverage.reachedClass(className);
+            if (ActiveMutant.isAnyOfClass(className, SECURITY_ANNOTATIONS)) {
+                return defaultCheck;
+            }
+        }
         return ActiveMutant.isAnyOf(className, methodName, parameterTypes, SECURITY_ANNOTATIONS)
                 ? checkWithoutAnnotation
                 : original;

@@ -3,6 +3,7 @@ package io.quarkiverse.mutationtesting.deployment;
 import jakarta.annotation.security.DenyAll;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
+import jakarta.interceptor.Interceptor;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 
@@ -29,6 +30,7 @@ final class DotNames {
 
     static final DotName TRANSACTIONAL = DotName.createSimple(Transactional.class);
     static final DotName SWITCHABLE_TRANSACTIONAL = DotName.createSimple(SwitchableTransactional.class);
+    static final DotName INTERCEPTOR = DotName.createSimple(Interceptor.class);
 
     static final DotName VALID = DotName.createSimple(Valid.class);
 

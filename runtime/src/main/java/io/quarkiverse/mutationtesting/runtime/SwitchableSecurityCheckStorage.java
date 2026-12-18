@@ -1,6 +1,10 @@
 package io.quarkiverse.mutationtesting.runtime;
 
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.annotation.Priority;
@@ -31,6 +35,14 @@ import io.smallrye.common.annotation.Identifier;
 @ApplicationScoped
 public class SwitchableSecurityCheckStorage implements SecurityCheckStorage {
 
+    private static final Set<String> METHOD_OR_CLASS_SECURITY_ANNOTATIONS = Set.of(
+            "jakarta.annotation.security.RolesAllowed",
+            "jakarta.annotation.security.DenyAll",
+            "jakarta.annotation.security.PermitAll",
+            "io.quarkus.security.Authenticated",
+            "io.quarkus.security.PermissionsAllowed",
+            "io.quarkus.security.PermissionsAllowed$List");
+
     private final Map<MethodDescription, SecurityCheck> switchableChecks = new ConcurrentHashMap<>();
     private volatile SecurityCheckStorage original;
 
@@ -46,7 +58,61 @@ public class SwitchableSecurityCheckStorage implements SecurityCheckStorage {
             return null;
         }
         return switchableChecks.computeIfAbsent(methodDescription,
-                method -> new SwitchableSecurityCheck(check, checkWithoutTheAnnotationOf(method, storage), method));
+                method -> new SwitchableSecurityCheck(check, checkWithoutTheAnnotationOf(method, storage),
+                        storage.getDefaultSecurityCheck(), inheritsClassSecurity(method), method));
+    }
+
+    private static boolean inheritsClassSecurity(MethodDescription description) {
+        try {
+            ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
+            Class<?> declaring = Class.forName(description.getClassName(), false,
+                    classLoader != null ? classLoader : SwitchableSecurityCheckStorage.class.getClassLoader());
+            if (!hasAnySecurityAnnotation(declaring.getDeclaredAnnotations())) {
+                return false;
+            }
+            Method method = findMethod(declaring, description.getMethodName(), description.getParameterTypes());
+            return method != null && !hasAnySecurityAnnotation(method.getDeclaredAnnotations());
+        } catch (ClassNotFoundException | LinkageError e) {
+            return false;
+        }
+    }
+
+    private static Method findMethod(Class<?> type, String name, String[] parameterTypes) {
+        Class<?> current = type;
+        while (current != null) {
+            for (Method candidate : current.getDeclaredMethods()) {
+                if (candidate.getName().equals(name)
+                        && matchesParameters(candidate.getParameterTypes(), parameterTypes)) {
+                    return candidate;
+                }
+            }
+            current = current.getSuperclass();
+        }
+        return null;
+    }
+
+    private static boolean matchesParameters(Class<?>[] actual, String[] expected) {
+        if (expected == null) {
+            return actual.length == 0;
+        }
+        if (actual.length != expected.length) {
+            return false;
+        }
+        for (int i = 0; i < actual.length; i++) {
+            if (!actual[i].getName().equals(expected[i])) {
+                return false;
+            }
+        }
+        return Arrays.equals(Arrays.stream(actual).map(Class::getName).toArray(String[]::new), expected);
+    }
+
+    private static boolean hasAnySecurityAnnotation(Annotation[] annotations) {
+        for (Annotation annotation : annotations) {
+            if (METHOD_OR_CLASS_SECURITY_ANNOTATIONS.contains(annotation.annotationType().getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private SecurityCheck checkWithoutTheAnnotationOf(MethodDescription method, SecurityCheckStorage storage) {
