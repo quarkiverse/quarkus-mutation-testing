@@ -42,6 +42,8 @@ public record Mutant(String className, String methodName, String methodDescripto
         if (parameterIndex == ActiveMutant.ON_CONFIG) {
             return className + "." + methodName + ":" + annotation;
         }
-        return method() + ":" + annotation + (parameterIndex == ActiveMutant.ON_METHOD ? "" : "@" + parameterIndex);
+        boolean methodTarget = parameterIndex == ActiveMutant.ON_METHOD
+                || parameterIndex == ActiveMutant.ON_METHOD_BODY;
+        return method() + ":" + annotation + (methodTarget ? "" : "@" + parameterIndex);
     }
 }

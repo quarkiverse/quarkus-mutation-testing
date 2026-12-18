@@ -235,4 +235,19 @@ class MutationReportTest {
                         + " 0 not switched, 1 suppressed",
                 "Suppressed for OrderService#cancel, which is @Transactional: read-only query.");
     }
+
+    @Test
+    void formatsMethodBodyMutantVerdictsInTheSummary() {
+        List<Entry> entries = List.of(
+                new Entry(new Mutant("com.acme.OrderService", "total", "()I", "method-body(0)",
+                        ActiveMutant.ON_METHOD_BODY), Status.SURVIVED, "com.acme.OrderTest"),
+                new Entry(new Mutant("com.acme.OrderService", "cleanup", "()V", "method-body(void)",
+                        ActiveMutant.ON_METHOD_BODY), Status.NO_COVERAGE, ""));
+
+        assertThat(MutationReport.summary(entries, List.of())).containsExactly(
+                "Mutation testing: 2 mutants, 0 killed, 1 survived, 0 undecided, 1 without coverage, 0 not run,"
+                        + " 0 not switched",
+                "No test notices when OrderService#total body is replaced with 0. Reached by: OrderTest",
+                "No test reaches OrderService#cleanup (body replaced with void).");
+    }
 }

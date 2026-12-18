@@ -257,6 +257,7 @@ public final class MutationReport {
             String annotation = "@" + simpleName(mutant.annotation());
             int parameterIndex = mutant.parameterIndex();
             boolean onConfig = parameterIndex == ActiveMutant.ON_CONFIG;
+            boolean onMethodBody = parameterIndex == ActiveMutant.ON_METHOD_BODY;
             String method = parameterIndex == ActiveMutant.ON_CLASS
                     ? simpleName(mutant.className())
                     : simpleName(mutant.className()) + "#" + mutant.methodName();
@@ -265,6 +266,9 @@ public final class MutationReport {
             if (onConfig) {
                 place = "HTTP permission " + mutant.className() + "." + mutant.methodName() + " (policy "
                         + mutant.annotation() + ")";
+                noCoverageSubject = place;
+            } else if (onMethodBody) {
+                place = method + " (body replaced with " + methodBodyValue(mutant.annotation()) + ")";
                 noCoverageSubject = place;
             } else if (parameterIndex == ActiveMutant.ON_CLASS) {
                 place = method;
@@ -287,21 +291,25 @@ public final class MutationReport {
                 case SURVIVED -> survived.add(onConfig
                         ? "No test notices when " + place + " is removed."
                                 + (tests.isEmpty() ? "" : " Reached by: " + String.join(", ", tests))
-                        : "No test notices when " + place + " is no longer " + annotation + "."
-                                + (tests.isEmpty() ? "" : " Reached by: " + String.join(", ", tests)));
-                case NO_COVERAGE -> withoutCoverage.add(onConfig
+                        : onMethodBody
+                                ? "No test notices when " + method + " body is replaced with "
+                                        + methodBodyValue(mutant.annotation()) + "."
+                                        + (tests.isEmpty() ? "" : " Reached by: " + String.join(", ", tests))
+                                : "No test notices when " + place + " is no longer " + annotation + "."
+                                        + (tests.isEmpty() ? "" : " Reached by: " + String.join(", ", tests)));
+                case NO_COVERAGE -> withoutCoverage.add(onConfig || onMethodBody
                         ? "No test reaches " + place + "."
                         : "No test reaches " + noCoverageSubject + annotation + ".");
-                case UNDECIDED -> undecided.add((onConfig
+                case UNDECIDED -> undecided.add((onConfig || onMethodBody
                         ? "Not decided for " + place + ": "
                         : "Not decided for " + place + ", which is " + annotation + ": ")
                         + String.join(", ", tests) + (tests.size() == 1 ? " also fails" : " also fail")
                         + " without a mutant.");
-                case NOT_SWITCHED -> notSwitched.add((onConfig
+                case NOT_SWITCHED -> notSwitched.add((onConfig || onMethodBody
                         ? "Not tried for " + place + ": "
                         : "Not tried for " + place + ", which is " + annotation + ": ")
                         + reason(entry.detail()) + ".");
-                case SUPPRESSED -> suppressed.add((onConfig
+                case SUPPRESSED -> suppressed.add((onConfig || onMethodBody
                         ? "Suppressed for " + place + ": "
                         : "Suppressed for " + place + ", which is " + annotation + ": ")
                         + entry.detail() + (entry.detail().endsWith(".") ? "" : "."));
@@ -337,6 +345,12 @@ public final class MutationReport {
                     + String.join(", ", tests));
         }
         return lines;
+    }
+
+    private static String methodBodyValue(String annotation) {
+        return annotation.startsWith("method-body(") && annotation.endsWith(")")
+                ? annotation.substring("method-body(".length(), annotation.length() - 1)
+                : annotation;
     }
 
     /**

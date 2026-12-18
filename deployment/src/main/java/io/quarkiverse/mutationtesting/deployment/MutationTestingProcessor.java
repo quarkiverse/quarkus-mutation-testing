@@ -24,6 +24,7 @@ import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.AnnotationTarget;
 import org.jboss.jandex.AnnotationTransformation;
 import org.jboss.jandex.DotName;
+import org.jboss.jandex.IndexView;
 import org.jboss.jandex.MethodInfo;
 
 import io.quarkiverse.mutationtesting.runtime.Mutant;
@@ -36,6 +37,8 @@ import io.quarkiverse.mutationtesting.runtime.RunLimit;
 import io.quarkiverse.mutationtesting.runtime.Switchability;
 import io.quarkiverse.mutationtesting.runtime.SwitchableHttpPermissionPolicy;
 import io.quarkiverse.mutationtesting.runtime.SwitchableInterceptorChain;
+import io.quarkiverse.mutationtesting.runtime.SwitchableMethodBody;
+import io.quarkiverse.mutationtesting.runtime.SwitchableMethodBodyInterceptor;
 import io.quarkiverse.mutationtesting.runtime.SwitchableSecurityCheckStorage;
 import io.quarkiverse.mutationtesting.runtime.SwitchableTransactionInnerInterceptor;
 import io.quarkiverse.mutationtesting.runtime.SwitchableTransactionOuterInterceptor;
@@ -290,6 +293,28 @@ class MutationTestingProcessor {
                 }));
     }
 
+    @BuildStep(onlyIf = IsTest.class)
+    void makeMethodBodiesSwitchable(MutationTestingBuildTimeConfig config, ApplicationArchivesBuildItem archives,
+            BuildProducer<AdditionalBeanBuildItem> additionalBeans,
+            BuildProducer<AnnotationsTransformerBuildItem> transformers) {
+        if (!config.mutators().methodBody()) {
+            return;
+        }
+        IndexView index = archives.getRootArchive().getIndex();
+        MutantSelection selection = MutantSelection.of(config);
+        additionalBeans.produce(AdditionalBeanBuildItem.builder().setUnremovable()
+                .addBeanClasses(SwitchableMethodBody.class, SwitchableMethodBodyInterceptor.class)
+                .build());
+        transformers.produce(new AnnotationsTransformerBuildItem(
+                AnnotationTransformation.forClasses()
+                        .whenClass(clazz -> MethodBodyDiscovery.isEligibleBeanClass(clazz)
+                                && index.getClassByName(clazz.name()) != null
+                                && !MutantDiscovery.isPartOfATestClass(index, clazz)
+                                && selection.selects(clazz.name().toString()))
+                        .transform(context -> context
+                                .add(AnnotationInstance.builder(DotNames.SWITCHABLE_METHOD_BODY).build()))));
+    }
+
     /**
      * Lists the mutants of the application for the tests and marks every {@code @QuarkusTest} class, or
      * annotation that carries it, so that JUnit repeats the class for the mutants that its tests reach.
@@ -307,6 +332,8 @@ class MutationTestingProcessor {
         MutantSelection selection = MutantSelection.of(config, projectDirectory);
         Map<Mutant, Switchability> mutants = MutantDiscovery.mutants(archives.getRootArchive().getIndex(), selection);
         mutants.putAll(InterceptorBindingDiscovery.mutants(archives.getRootArchive().getIndex(),
+                beanDiscovery.getBeans(), selection));
+        mutants.putAll(MethodBodyDiscovery.mutants(archives.getRootArchive().getIndex(),
                 beanDiscovery.getBeans(), selection));
         if (config.mutators().security() && capabilities.isPresent(Capability.VERTX_HTTP)) {
             mutants.putAll(HttpPermissionDiscovery.mutants(ConfigProvider.getConfig()));

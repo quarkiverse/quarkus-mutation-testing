@@ -101,6 +101,9 @@ public final class PitXmlReport {
         if (mutant.parameterIndex() == ActiveMutant.ON_CONFIG) {
             return "RemoveHttpPermissionConfig";
         }
+        if (mutant.parameterIndex() == ActiveMutant.ON_METHOD_BODY) {
+            return "ReplaceMethodBody";
+        }
         String annotation = mutant.annotation();
         if (annotation.startsWith("jakarta.transaction.")) {
             return "RemoveTransactionAnnotation";
@@ -118,6 +121,13 @@ public final class PitXmlReport {
         if (mutant.parameterIndex() == ActiveMutant.ON_CONFIG) {
             return "removed HTTP permission " + mutant.className() + "." + mutant.methodName()
                     + " (policy " + mutant.annotation() + ")";
+        }
+        if (mutant.parameterIndex() == ActiveMutant.ON_METHOD_BODY) {
+            String annotation = mutant.annotation();
+            String value = annotation.startsWith("method-body(") && annotation.endsWith(")")
+                    ? annotation.substring("method-body(".length(), annotation.length() - 1)
+                    : annotation;
+            return "void".equals(value) ? "removed body of void method" : "replaced body of method with " + value;
         }
         String annotation = mutant.annotation().substring(mutant.annotation().lastIndexOf('.') + 1).replace('$', '.');
         if (mutant.parameterIndex() == ActiveMutant.ON_CLASS) {

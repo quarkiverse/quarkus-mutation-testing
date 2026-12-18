@@ -49,6 +49,8 @@ class MutationTestingDevUIProcessor {
         Map<Mutant, Switchability> mutants = MutantDiscovery.mutants(archives.getRootArchive().getIndex(), selection);
         mutants.putAll(InterceptorBindingDiscovery.mutants(archives.getRootArchive().getIndex(),
                 beanDiscovery.getBeans(), selection));
+        mutants.putAll(MethodBodyDiscovery.mutants(archives.getRootArchive().getIndex(),
+                beanDiscovery.getBeans(), selection));
         if (config.mutators().security() && capabilities.isPresent(Capability.VERTX_HTTP)) {
             mutants.putAll(HttpPermissionDiscovery.mutants(ConfigProvider.getConfig()));
         }
