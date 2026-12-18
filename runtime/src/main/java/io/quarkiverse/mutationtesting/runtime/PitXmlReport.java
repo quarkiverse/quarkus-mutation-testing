@@ -108,7 +108,10 @@ public final class PitXmlReport {
         if (annotation.startsWith("jakarta.validation.")) {
             return "RemoveValidationAnnotation";
         }
-        return "RemoveSecurityAnnotation";
+        if (annotation.startsWith("jakarta.annotation.security.") || annotation.startsWith("io.quarkus.security.")) {
+            return "RemoveSecurityAnnotation";
+        }
+        return "RemoveInterceptorBinding";
     }
 
     private static String description(Mutant mutant) {

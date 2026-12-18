@@ -177,4 +177,15 @@ class PitXmlReportTest {
                 "<mutation detected='true' status='KILLED' numberOfTestsRun='1'><mutatedClass>A</mutatedClass></mutation>",
                 "</mutations>");
     }
+
+    @Test
+    void writesInterceptorBindingMutantsUnderRemoveInterceptorBinding() {
+        List<Entry> entries = List.of(new Entry(new Mutant(SERVICE, "cancel", "()V",
+                "io.quarkus.cache.CacheResult", ActiveMutant.ON_METHOD), Status.SURVIVED, "com.acme.OrderTest"));
+        List<String> sources = List.of(SERVICE + "\tcancel\t()V\tOrderService.java\t21");
+
+        assertThat(PitXmlReport.lines(entries, sources, List.of()).get(2))
+                .contains("<mutator>RemoveInterceptorBinding</mutator>",
+                        "<description>removed @CacheResult from the method</description>");
+    }
 }

@@ -35,6 +35,7 @@ import io.quarkiverse.mutationtesting.runtime.RequestTargetProbe;
 import io.quarkiverse.mutationtesting.runtime.RunLimit;
 import io.quarkiverse.mutationtesting.runtime.Switchability;
 import io.quarkiverse.mutationtesting.runtime.SwitchableHttpPermissionPolicy;
+import io.quarkiverse.mutationtesting.runtime.SwitchableInterceptorChain;
 import io.quarkiverse.mutationtesting.runtime.SwitchableSecurityCheckStorage;
 import io.quarkiverse.mutationtesting.runtime.SwitchableTransactionInnerInterceptor;
 import io.quarkiverse.mutationtesting.runtime.SwitchableTransactionOuterInterceptor;
@@ -43,8 +44,11 @@ import io.quarkiverse.mutationtesting.runtime.SwitchableValidator;
 import io.quarkiverse.mutationtesting.runtime.Thresholds;
 import io.quarkus.arc.deployment.AdditionalBeanBuildItem;
 import io.quarkus.arc.deployment.AnnotationsTransformerBuildItem;
+import io.quarkus.arc.deployment.BeanDiscoveryFinishedBuildItem;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
 import io.quarkus.arc.deployment.UnremovableBeanBuildItem;
+import io.quarkus.arc.impl.InterceptedMethodMetadata;
+import io.quarkus.arc.impl.InvocationContexts;
 import io.quarkus.arc.processor.BeanInfo;
 import io.quarkus.arc.processor.InterceptorInfo;
 import io.quarkus.deployment.ApplicationArchive;
@@ -92,6 +96,18 @@ class MutationTestingProcessor {
             "(Ljava/lang/Object;Lio/vertx/ext/web/RoutingContext;Lio/smallrye/mutiny/Uni;"
                     + "Lio/quarkus/vertx/http/runtime/security/HttpSecurityPolicy$AuthorizationRequestContext;)"
                     + "Lio/smallrye/mutiny/Uni;");
+    private static final ClassDesc INTERCEPTED_METHOD_METADATA = ClassDesc
+            .ofDescriptor(InterceptedMethodMetadata.class.descriptorString());
+    private static final ClassDesc SWITCHABLE_INTERCEPTOR_CHAIN = ClassDesc
+            .ofDescriptor(SwitchableInterceptorChain.class.descriptorString());
+    private static final MethodTypeDesc PERFORM_AROUND_INVOKE = MethodTypeDesc.of(
+            ClassDesc.ofDescriptor(Object.class.descriptorString()),
+            ClassDesc.ofDescriptor(Object.class.descriptorString()),
+            ClassDesc.ofDescriptor(Object[].class.descriptorString()),
+            INTERCEPTED_METHOD_METADATA);
+    private static final MethodTypeDesc INTERCEPTOR_CHAIN_FILTER = MethodTypeDesc.of(
+            INTERCEPTED_METHOD_METADATA,
+            INTERCEPTED_METHOD_METADATA);
 
     @BuildStep
     FeatureBuildItem feature() {
@@ -244,6 +260,36 @@ class MutationTestingProcessor {
                                 .add(AnnotationInstance.builder(DotNames.SWITCHABLE_TRANSACTIONAL).build()))));
     }
 
+    @BuildStep(onlyIf = IsTest.class)
+    void makeInterceptorBindingsSwitchable(BuildProducer<BytecodeTransformerBuildItem> bytecodeTransformers) {
+        bytecodeTransformers.produce(new BytecodeTransformerBuildItem.Builder()
+                .setClassToTransform(InvocationContexts.class.getName())
+                .setInputTransformer((className, original) -> withSwitchableInterceptorChain(original))
+                .build());
+    }
+
+    private static byte[] withSwitchableInterceptorChain(byte[] original) {
+        ClassFile classFile = ClassFile.of();
+        ClassModel model = classFile.parse(original);
+        String performDescriptor = PERFORM_AROUND_INVOKE.descriptorString();
+        return classFile.transformClass(model, ClassTransform.transformingMethodBodies(
+                method -> method.methodName().equalsString("performAroundInvoke")
+                        && method.methodType().equalsString(performDescriptor),
+                new CodeTransform() {
+                    @Override
+                    public void atStart(CodeBuilder builder) {
+                        builder.aload(2)
+                                .invokestatic(SWITCHABLE_INTERCEPTOR_CHAIN, "filter", INTERCEPTOR_CHAIN_FILTER)
+                                .astore(2);
+                    }
+
+                    @Override
+                    public void accept(CodeBuilder builder, CodeElement element) {
+                        builder.with(element);
+                    }
+                }));
+    }
+
     /**
      * Lists the mutants of the application for the tests and marks every {@code @QuarkusTest} class, or
      * annotation that carries it, so that JUnit repeats the class for the mutants that its tests reach.
@@ -251,14 +297,17 @@ class MutationTestingProcessor {
     @BuildStep(onlyIf = IsTest.class)
     void repeatTestClassesForTheMutants(MutationTestingBuildTimeConfig config, Capabilities capabilities,
             ApplicationArchivesBuildItem archives, CombinedIndexBuildItem combinedIndex,
-            OutputTargetBuildItem outputTarget, BuildProducer<GeneratedResourceBuildItem> resources,
+            BeanDiscoveryFinishedBuildItem beanDiscovery, OutputTargetBuildItem outputTarget,
+            BuildProducer<GeneratedResourceBuildItem> resources,
             BuildProducer<BytecodeTransformerBuildItem> transformers) {
         if (!config.enabled()) {
             return;
         }
         Path projectDirectory = outputTarget.getOutputDirectory().toAbsolutePath().getParent();
-        Map<Mutant, Switchability> mutants = MutantDiscovery.mutants(archives.getRootArchive().getIndex(),
-                MutantSelection.of(config, projectDirectory));
+        MutantSelection selection = MutantSelection.of(config, projectDirectory);
+        Map<Mutant, Switchability> mutants = MutantDiscovery.mutants(archives.getRootArchive().getIndex(), selection);
+        mutants.putAll(InterceptorBindingDiscovery.mutants(archives.getRootArchive().getIndex(),
+                beanDiscovery.getBeans(), selection));
         if (config.mutators().security() && capabilities.isPresent(Capability.VERTX_HTTP)) {
             mutants.putAll(HttpPermissionDiscovery.mutants(ConfigProvider.getConfig()));
         }

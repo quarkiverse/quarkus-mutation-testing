@@ -153,6 +153,13 @@ public interface MutationTestingBuildTimeConfig {
          */
         @WithDefault("true")
         boolean validation();
+
+        /**
+         * Whether CDI interceptor bindings other than security, transaction and validation annotations are
+         * mutated.
+         */
+        @WithDefault("true")
+        boolean interceptorBindings();
     }
 
     /**

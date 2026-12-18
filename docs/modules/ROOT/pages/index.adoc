@@ -195,12 +195,13 @@ When Dev MCP is active in dev mode, the extension exposes four tools to coding a
 
 == Choosing what is mutated
 
-All three kinds of annotation are mutated in every class of the application. A kind can be switched off, and the
-classes can be chosen by name or by package:
+Security, transaction, validation and CDI interceptor binding annotations are mutated in every class of the
+application. A kind can be switched off, and the classes can be chosen by name or by package:
 
 [source,properties]
 ----
 quarkus.mutation-testing.mutators.transaction=false
+quarkus.mutation-testing.mutators.interceptor-bindings=false
 quarkus.mutation-testing.include-classes=org.acme.orders.**
 quarkus.mutation-testing.exclude-classes=LegacyOrderResource
 ----
@@ -340,16 +341,20 @@ The extension takes away, one at a time:
 * `@RolesAllowed`, `@DenyAll`, `@Authenticated` and `@PermissionsAllowed` on a method or class,
 * HTTP permissions configured with `quarkus.http.auth.permission.*` (other than `permit`),
 * `@Transactional` on a method or class,
-* `@Valid` and the constraints of `jakarta.validation.constraints` on a method, parameter, or field.
+* `@Valid` and the constraints of `jakarta.validation.constraints` on a method, parameter, or field,
+* other CDI interceptor bindings on a bean method or class (such as `@CacheResult`, `@Retry`, or custom bindings),
+  by skipping the matching interceptors in ArC's invocation chain at run time.
 
-It leaves alone constraints of other packages, the classes of the dependencies of the application and the test
-classes.
+Metrics and tracing bindings (`@Counted`, `@Timed`, `@SimplyTimed`, `@Metered`, `@ConcurrentGauge`, `@WithSpan`),
+constraints of other packages, classes of the dependencies of the application, and test classes are left alone by
+default.
 
 When the class of the method carries `@RolesAllowed`, `@DenyAll`, `@PermitAll`, `@Authenticated` or
 `@PermissionsAllowed` (without method parameters), that annotation applies to the method while its own is taken away,
 as it would if the annotation had been deleted. A test that only checks that an anonymous caller is rejected does not
-kill such a mutant when the class rejects that caller too. The same goes for `@Transactional`: without the one of the
-method, the method runs as the one of the class says.
+kill such a mutant when the class rejects that caller too. The same goes for `@Transactional` and other interceptor
+bindings: without the one of the method, a class-level binding on the bean still applies unless suppressed or removed
+at the class level.
 
 Some mutants are found and reported as not switched, because switching the annotation off in the running application
 would not behave like deleting it:
