@@ -74,14 +74,16 @@ public final class PitXmlReport {
             boolean killed = entry.status() == Status.KILLED;
             int tests = entry.status() == Status.NO_COVERAGE || entry.status() == Status.NOT_RUN ? 0
                     : testsReaching.getOrDefault(mutant.method(), Set.of()).size();
+            String sourceFile = mutant.parameterIndex() == ActiveMutant.ON_CONFIG ? "application.properties"
+                    : (source == null ? sourceFileOf(mutant.className()) : source[3]);
             lines.add("<mutation detected='" + killed + "' status='" + pitStatus(entry.status())
                     + "' numberOfTestsRun='" + tests + "'>"
-                    + element("sourceFile", source == null ? sourceFileOf(mutant.className()) : source[3])
+                    + element("sourceFile", sourceFile)
                     + element("mutatedClass", mutant.className())
                     + element("mutatedMethod", mutant.methodName())
                     + element("methodDescription", mutant.methodDescriptor())
                     + element("lineNumber", source == null ? "1" : source[4])
-                    + element("mutator", mutator(mutant.annotation()))
+                    + element("mutator", mutator(mutant))
                     + "<indexes><index>" + index + "</index></indexes><blocks><block>0</block></blocks>"
                     + (killed ? element("killingTest", entry.detail()) : "<killingTest/>")
                     + element("description", description(mutant))
@@ -95,7 +97,11 @@ public final class PitXmlReport {
         return status == Status.UNDECIDED || status == Status.NOT_RUN ? "NOT_STARTED" : status.name();
     }
 
-    private static String mutator(String annotation) {
+    private static String mutator(Mutant mutant) {
+        if (mutant.parameterIndex() == ActiveMutant.ON_CONFIG) {
+            return "RemoveHttpPermissionConfig";
+        }
+        String annotation = mutant.annotation();
         if (annotation.startsWith("jakarta.transaction.")) {
             return "RemoveTransactionAnnotation";
         }
@@ -106,6 +112,10 @@ public final class PitXmlReport {
     }
 
     private static String description(Mutant mutant) {
+        if (mutant.parameterIndex() == ActiveMutant.ON_CONFIG) {
+            return "removed HTTP permission " + mutant.className() + "." + mutant.methodName()
+                    + " (policy " + mutant.annotation() + ")";
+        }
         String annotation = mutant.annotation().substring(mutant.annotation().lastIndexOf('.') + 1).replace('$', '.');
         if (mutant.parameterIndex() == ActiveMutant.ON_CLASS) {
             return "removed @" + annotation + " from the class";

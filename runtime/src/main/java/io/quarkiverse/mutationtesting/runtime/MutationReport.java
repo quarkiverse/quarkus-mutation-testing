@@ -256,12 +256,17 @@ public final class MutationReport {
             Mutant mutant = entry.mutant();
             String annotation = "@" + simpleName(mutant.annotation());
             int parameterIndex = mutant.parameterIndex();
+            boolean onConfig = parameterIndex == ActiveMutant.ON_CONFIG;
             String method = parameterIndex == ActiveMutant.ON_CLASS
                     ? simpleName(mutant.className())
                     : simpleName(mutant.className()) + "#" + mutant.methodName();
             String place;
             String noCoverageSubject;
-            if (parameterIndex == ActiveMutant.ON_CLASS) {
+            if (onConfig) {
+                place = "HTTP permission " + mutant.className() + "." + mutant.methodName() + " (policy "
+                        + mutant.annotation() + ")";
+                noCoverageSubject = place;
+            } else if (parameterIndex == ActiveMutant.ON_CLASS) {
                 place = method;
                 noCoverageSubject = method + ", which is ";
             } else if (parameterIndex == ActiveMutant.ON_FIELD) {
@@ -279,15 +284,26 @@ public final class MutationReport {
                 tests.add(simpleName(test));
             }
             switch (entry.status()) {
-                case SURVIVED -> survived.add("No test notices when " + place + " is no longer " + annotation + "."
-                        + (tests.isEmpty() ? "" : " Reached by: " + String.join(", ", tests)));
-                case NO_COVERAGE -> withoutCoverage.add("No test reaches " + noCoverageSubject + annotation + ".");
-                case UNDECIDED -> undecided.add("Not decided for " + place + ", which is " + annotation + ": "
+                case SURVIVED -> survived.add(onConfig
+                        ? "No test notices when " + place + " is removed."
+                                + (tests.isEmpty() ? "" : " Reached by: " + String.join(", ", tests))
+                        : "No test notices when " + place + " is no longer " + annotation + "."
+                                + (tests.isEmpty() ? "" : " Reached by: " + String.join(", ", tests)));
+                case NO_COVERAGE -> withoutCoverage.add(onConfig
+                        ? "No test reaches " + place + "."
+                        : "No test reaches " + noCoverageSubject + annotation + ".");
+                case UNDECIDED -> undecided.add((onConfig
+                        ? "Not decided for " + place + ": "
+                        : "Not decided for " + place + ", which is " + annotation + ": ")
                         + String.join(", ", tests) + (tests.size() == 1 ? " also fails" : " also fail")
                         + " without a mutant.");
-                case NOT_SWITCHED -> notSwitched.add("Not tried for " + place + ", which is " + annotation + ": "
+                case NOT_SWITCHED -> notSwitched.add((onConfig
+                        ? "Not tried for " + place + ": "
+                        : "Not tried for " + place + ", which is " + annotation + ": ")
                         + reason(entry.detail()) + ".");
-                case SUPPRESSED -> suppressed.add("Suppressed for " + place + ", which is " + annotation + ": "
+                case SUPPRESSED -> suppressed.add((onConfig
+                        ? "Suppressed for " + place + ": "
+                        : "Suppressed for " + place + ", which is " + annotation + ": ")
                         + entry.detail() + (entry.detail().endsWith(".") ? "" : "."));
                 default -> {
                 }

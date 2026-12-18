@@ -64,6 +64,10 @@ public final class MutantCoverage {
         recordTarget(className + "#" + fieldName + "@field");
     }
 
+    static void reachedConfig(String key) {
+        recordTarget(key);
+    }
+
     private static void recordTarget(String target) {
         String file = System.getProperty(FILE_PROPERTY, System.getenv(FILE_ENVIRONMENT_VARIABLE));
         if (file == null) {
