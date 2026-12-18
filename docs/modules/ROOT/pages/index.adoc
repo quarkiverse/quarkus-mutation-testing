@@ -46,6 +46,13 @@ With Maven, add the following to your `pom.xml`:
 </dependency>
 ----
 
+With Gradle, add the following to your `build.gradle`:
+
+[source,groovy,subs=attributes+]
+----
+testImplementation 'io.quarkiverse.mutationtesting:quarkus-mutation-testing:{project-version}'
+----
+
 The extension needs Java 21 and Quarkus 3.40 or later, and the tests have to be `@QuarkusTest` classes.
 
 == Running the mutants
@@ -56,6 +63,13 @@ separate goal or task:
 [source,bash]
 ----
 mvn test -Dquarkus.mutation-testing.enabled=true
+----
+
+With Gradle, pass the environment variable (or `-Dquarkus.mutation-testing.enabled=true` when the `test` task forwards `quarkus.*` system properties):
+
+[source,bash]
+----
+QUARKUS_MUTATION_TESTING_ENABLED=true ./gradlew test
 ----
 
 The property is an ordinary Quarkus property that is read when the test application is built, so it can also be set
@@ -130,7 +144,8 @@ nothing about the mutant.
 |Nothing for now. See <<not-mutated>>.
 |===
 
-The same results are written to `mutation-testing/mutations.tsv` in the build directory, one mutant in every line,
+The same results are written to `mutation-testing/mutations.tsv` in the build directory (`target` with Maven, `build`
+with Gradle, so `build/mutation-testing/mutations.tsv`), one mutant in every line,
 with the columns separated by tabs: result, class, method, method descriptor, annotation, index of the parameter
 (`-1` when the annotation is on the method) and the detail of the result. The tests that do not pass twice are
 listed in `non-repeatable-tests.txt` in the same directory. `quarkus.mutation-testing.report.directory` names
@@ -374,8 +389,8 @@ the method, the numbers and how to repeat them.
 
 == Not checked yet
 
-The run inside the tests was tried with Maven, in a normal run of the tests and in continuous testing. It was not
-tried with Gradle, from an IDE, or with tests that run in parallel.
+The run inside the tests was tried with Maven (in a normal run of the tests and in continuous testing) and Gradle. It
+was not tried from an IDE, or with tests that run in parallel.
 
 Only `@QuarkusTest` classes are repeated, so tests written with `QuarkusExtensionTest`, which are the tests of an
 extension, do not run the mutants.
