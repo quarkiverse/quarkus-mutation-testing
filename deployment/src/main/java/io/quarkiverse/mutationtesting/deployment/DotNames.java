@@ -15,6 +15,7 @@ import io.quarkus.security.Authenticated;
 import io.quarkus.security.PermissionChecker;
 import io.quarkus.security.PermissionsAllowed;
 import io.quarkus.security.StringPermission;
+import io.quarkus.security.identity.SecurityIdentity;
 
 final class DotNames {
 
@@ -26,13 +27,26 @@ final class DotNames {
     static final DotName PERMISSIONS_ALLOWED_LIST = DotName.createSimple(PermissionsAllowed.List.class);
     static final DotName STRING_PERMISSION = DotName.createSimple(StringPermission.class);
     static final DotName PERMISSION_CHECKER = DotName.createSimple(PermissionChecker.class);
-    static final DotName SECURITY_IDENTITY = DotName.createSimple(io.quarkus.security.identity.SecurityIdentity.class);
+    static final DotName SECURITY_IDENTITY = DotName.createSimple(SecurityIdentity.class);
 
     static final DotName TRANSACTIONAL = DotName.createSimple(Transactional.class);
     static final DotName SWITCHABLE_TRANSACTIONAL = DotName.createSimple(SwitchableTransactional.class);
     static final DotName INTERCEPTOR = DotName.createSimple(Interceptor.class);
 
     static final DotName VALID = DotName.createSimple(Valid.class);
+    static final DotName METHOD_VALIDATED = DotName
+            .createSimple("io.quarkus.hibernate.validator.runtime.interceptor.MethodValidated");
+
+    static final DotName MICROMETER_COUNTED = DotName.createSimple("io.micrometer.core.annotation.Counted");
+    static final DotName MICROMETER_TIMED = DotName.createSimple("io.micrometer.core.annotation.Timed");
+    static final DotName MP_METRICS_COUNTED = DotName.createSimple("org.eclipse.microprofile.metrics.annotation.Counted");
+    static final DotName MP_METRICS_TIMED = DotName.createSimple("org.eclipse.microprofile.metrics.annotation.Timed");
+    static final DotName MP_METRICS_SIMPLY_TIMED = DotName
+            .createSimple("org.eclipse.microprofile.metrics.annotation.SimplyTimed");
+    static final DotName MP_METRICS_METERED = DotName.createSimple("org.eclipse.microprofile.metrics.annotation.Metered");
+    static final DotName MP_METRICS_CONCURRENT_GAUGE = DotName
+            .createSimple("org.eclipse.microprofile.metrics.annotation.ConcurrentGauge");
+    static final DotName OTEL_WITH_SPAN = DotName.createSimple("io.opentelemetry.instrumentation.annotations.WithSpan");
 
     static final DotName SUPPRESS_MUTANT = DotName.createSimple(SuppressMutant.class);
     static final DotName SUPPRESS_MUTANT_LIST = DotName.createSimple(SuppressMutant.List.class);

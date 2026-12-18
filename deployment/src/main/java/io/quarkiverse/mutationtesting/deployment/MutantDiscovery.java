@@ -39,7 +39,7 @@ final class MutantDiscovery {
      */
     private static final List<String> TEST_ANNOTATION_PACKAGES = List.of("org.junit.", "io.quarkus.test.");
 
-    private static final Comparator<Mutant> STABLE_ORDER = Comparator.comparing(Mutant::className)
+    static final Comparator<Mutant> STABLE_ORDER = Comparator.comparing(Mutant::className)
             .thenComparing(Mutant::methodName)
             .thenComparing(Mutant::methodDescriptor)
             .thenComparingInt(Mutant::parameterIndex)
@@ -95,7 +95,7 @@ final class MutantDiscovery {
         return mutants;
     }
 
-    private static boolean isPartOfATestClass(IndexView index, ClassInfo declaring) {
+    static boolean isPartOfATestClass(IndexView index, ClassInfo declaring) {
         String name = declaring.name().toString();
         int nested = name.indexOf('$');
         ClassInfo topLevel = nested < 0 ? declaring : index.getClassByName(DotName.createSimple(name.substring(0, nested)));
