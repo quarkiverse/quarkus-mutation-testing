@@ -15,10 +15,11 @@ Check the [open issues](https://github.com/quarkiverse/quarkus-mutation-testing/
 
 ## Repository layout
 
-- `runtime/` — Runtime components, JUnit `MutantInvocations` extension, active mutant switches, coverage, and reporting.
-- `deployment/` — Build steps (`@BuildStep`), mutant discovery, bytecode transformation, Dev UI page/actions, and extension tests.
-- `integration-tests/` — Sample application and Maven test executions exercising real verdicts, reports, and thresholds.
-- `docs/` — User guide (`docs/modules/ROOT/pages/index.adoc`) and generated configuration reference.
+- `runtime/`: Runtime components, JUnit `MutantInvocations` extension, active mutant switches, coverage, and reporting.
+- `deployment/`: Build steps (`@BuildStep`), mutant discovery, bytecode transformation, Dev UI page/actions, and extension tests.
+- `integration-tests/`: Sample application and Maven test executions exercising real verdicts, reports, and thresholds.
+- `docs/`: User guide (`docs/modules/ROOT/pages/index.adoc`) and generated configuration reference.
+- `measurements/`: Generator of applications of a chosen size, what a mutation run costs on them, and the record of the prototype.
 
 ## Building and testing
 

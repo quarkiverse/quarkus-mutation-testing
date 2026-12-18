@@ -223,12 +223,4 @@ public interface MutationTestingBuildTimeConfig {
          */
         String reason();
     }
-
-    /**
-     * The annotation mutant to apply during augmentation, written as
-     * {@code <fully qualified class>#<method>:<fully qualified annotation>}.
-     * The annotation is removed from that method before the CDI container and the other
-     * extensions process the application classes.
-     */
-    Optional<String> annotationMutant();
 }
