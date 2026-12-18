@@ -139,7 +139,7 @@ final class MutantDiscovery {
         if (sameName != 1 || mutated == null) {
             return Switchability.OVERLOADED_METHOD;
         }
-        return security && ClassSecurity.asksForAPermission(declaring)
+        return security && ClassSecurity.dependsOnTheMethod(index, declaring)
                 ? Switchability.SAME_KIND_ON_CLASS
                 : Switchability.SWITCHABLE;
     }

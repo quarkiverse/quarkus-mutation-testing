@@ -133,11 +133,26 @@ class MutantDiscoveryTest {
                 .extracting(Map.Entry::getValue).isEqualTo(expected);
     }
 
-    @Test
-    void aMutantIsNotSwitchedWhenTheClassAsksForAPermission() throws IOException {
-        Map<Mutant, Switchability> found = MutantDiscovery.mutants(Index.of(PermittedResource.class),
-                MutantSelection.everything());
+    @ParameterizedTest
+    @CsvSource({
+            "PermittedResource, SWITCHABLE",
+            "PermittedResource$Multiple, SWITCHABLE",
+            "PermittedResource$CheckedWithIdentityOnly, SWITCHABLE",
+            "PermittedResource$WithParams, SAME_KIND_ON_CLASS",
+            "PermittedResource$WithCustomPermission, SAME_KIND_ON_CLASS",
+            "PermittedResource$CheckedWithArg, SAME_KIND_ON_CLASS"
+    })
+    void aClassWithPermissionsAllowedIsSwitchedUnlessItDependsOnTheMethod(String simpleClassName, Switchability expected)
+            throws IOException {
+        Index permissionsIndex = Index.of(PermittedResource.class, PermittedResource.Multiple.class,
+                PermittedResource.WithParams.class, PermittedResource.WithCustomPermission.class,
+                PermittedResource.CheckedWithArg.class, PermittedResource.CheckedWithIdentityOnly.class);
+        Map<Mutant, Switchability> found = MutantDiscovery.mutants(permissionsIndex, MutantSelection.everything());
 
-        assertThat(found.values()).containsExactly(Switchability.SAME_KIND_ON_CLASS);
+        assertThat(found.entrySet())
+                .filteredOn(entry -> entry.getKey().className().equals(PACKAGE + simpleClassName))
+                .singleElement()
+                .extracting(Map.Entry::getValue)
+                .isEqualTo(expected);
     }
 }

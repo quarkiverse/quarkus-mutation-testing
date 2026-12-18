@@ -8,9 +8,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -124,8 +126,12 @@ class MutationTestingProcessor {
         if (!capabilities.isPresent(Capability.SECURITY)) {
             return;
         }
+        Set<DotName> registeredClasses = new HashSet<>();
         for (AnnotationInstance annotation : ClassSecurity.checkedWithoutTheMethod(archives.getRootArchive().getIndex())) {
             DotName className = annotation.target().asClass().name();
+            if (!registeredClasses.add(className)) {
+                continue;
+            }
             Object check = checksOfClasses.map(checks -> checks.getSecurityCheck(className)).orElse(null);
             if (check == null) {
                 throw new IllegalStateException("Quarkus did not build the security check of @" + annotation.name()
