@@ -18,6 +18,7 @@ import io.quarkiverse.mutationtesting.runtime.MutationReport;
 import io.quarkiverse.mutationtesting.runtime.MutationReport.Entry;
 import io.quarkiverse.mutationtesting.runtime.MutationReport.Status;
 import io.quarkiverse.mutationtesting.runtime.Switchability;
+import io.quarkiverse.mutationtesting.runtime.Thresholds;
 
 class MutationReportTest {
 
@@ -249,5 +250,39 @@ class MutationReportTest {
                         + " 0 not switched",
                 "No test notices when OrderService#total body is replaced with 0. Reached by: OrderTest",
                 "No test reaches OrderService#cleanup (body replaced with void).");
+    }
+
+    @Test
+    void marksSurvivingReadOnlyTransactionsAsLikelyEquivalentAndExcludesThemFromScore() {
+        Mutant readOnly = new Mutant("com.acme.OrderService", "readOnly", "()Ljava/util/List;",
+                "jakarta.transaction.Transactional", ActiveMutant.ON_METHOD);
+        Mutant unobserved = new Mutant("com.acme.OrderService", "unobserved", "()V",
+                "jakarta.transaction.Transactional", ActiveMutant.ON_METHOD);
+        Mutant killedRead = new Mutant("com.acme.OrderService", "killedRead", "()V",
+                "jakarta.transaction.Transactional", ActiveMutant.ON_METHOD);
+        List<Entry> initial = List.of(
+                new Entry(CANCEL, Status.SURVIVED, "com.acme.OrderTest"),
+                new Entry(readOnly, Status.SURVIVED, "com.acme.OrderTest"),
+                new Entry(unobserved, Status.SURVIVED, "com.acme.OrderTest"),
+                new Entry(killedRead, Status.KILLED, ROLLS_BACK),
+                new Entry(FIND, Status.SURVIVED, "com.acme.OrderTest"));
+
+        List<Entry> marked = MutationReport.markLikelyEquivalent(initial,
+                Set.of(CANCEL.method(), readOnly.method()), Set.of(CANCEL.method()));
+
+        assertThat(marked).containsExactly(
+                new Entry(CANCEL, Status.SURVIVED, "com.acme.OrderTest"),
+                new Entry(readOnly, Status.LIKELY_EQUIVALENT, "no transactional write observed"),
+                new Entry(unobserved, Status.SURVIVED, "com.acme.OrderTest"),
+                new Entry(killedRead, Status.KILLED, ROLLS_BACK),
+                new Entry(FIND, Status.SURVIVED, "com.acme.OrderTest"));
+        assertThat(MutationReport.summary(marked, List.of())).containsExactly(
+                "Mutation testing: 5 mutants, 1 killed, 3 survived, 0 undecided, 0 without coverage, 0 not run,"
+                        + " 0 not switched, 1 likely equivalent",
+                "No test notices when OrderService#cancel is no longer @Transactional. Reached by: OrderTest",
+                "No test notices when OrderService#unobserved is no longer @Transactional. Reached by: OrderTest",
+                "No test notices when OrderService#find is no longer @RolesAllowed. Reached by: OrderTest",
+                "Likely equivalent for OrderService#readOnly, which is @Transactional: no transactional write observed.");
+        assertThat(new Thresholds(25, false).failure(marked)).isEmpty();
     }
 }

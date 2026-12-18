@@ -206,4 +206,17 @@ class PitXmlReportTest {
         assertThat(xml.get(3)).contains("<mutator>ReplaceMethodBody</mutator>",
                 "<description>replaced body of method with 0</description>");
     }
+
+    @Test
+    void omitsLikelyEquivalentMutantsFromMutationsXml() {
+        List<Entry> entries = List.of(
+                new Entry(new Mutant(SERVICE, "list", "()Ljava/util/List;", "jakarta.transaction.Transactional",
+                        ActiveMutant.ON_METHOD), Status.LIKELY_EQUIVALENT, "no transactional write observed"),
+                new Entry(new Mutant(SERVICE, "cancel", "()V", "jakarta.transaction.Transactional",
+                        ActiveMutant.ON_METHOD), Status.KILLED, ROLLS_BACK));
+
+        assertThat(PitXmlReport.lines(entries, List.of(), List.of()))
+                .hasSize(4)
+                .noneMatch(line -> line.contains("list"));
+    }
 }

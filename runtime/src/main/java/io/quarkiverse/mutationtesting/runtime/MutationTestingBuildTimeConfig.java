@@ -34,6 +34,13 @@ public interface MutationTestingBuildTimeConfig {
     boolean enabled();
 
     /**
+     * Whether surviving {@code @Transactional} mutants whose methods did not perform transactional work
+     * during the reference run are marked as likely equivalent and kept out of the mutation score.
+     */
+    @WithDefault("true")
+    boolean markLikelyEquivalent();
+
+    /**
      * The kinds of annotation that are mutated.
      */
     Mutators mutators();
