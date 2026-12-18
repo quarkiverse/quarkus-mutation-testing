@@ -138,7 +138,37 @@ public interface MutationTestingBuildTimeConfig {
          * against the build directory ({@code target} with Maven, {@code build} with Gradle).
          */
         Optional<String> pitXml();
+
+        /**
+         * Report formats produced at the end of a run ({@code console}, {@code xml}).
+         */
+        @WithDefault("console,xml")
+        List<ReportFormat> formats();
     }
+
+    enum ReportFormat {
+        CONSOLE,
+        XML
+    }
+
+    enum NonRepeatableTests {
+        IGNORE,
+        FAIL
+    }
+
+    /**
+     * How tests that pass before the mutants and fail after them are handled: {@code ignore} leaves
+     * affected mutants as {@code UNDECIDED} and lists the tests; {@code fail} also fails the run.
+     */
+    @WithDefault("ignore")
+    NonRepeatableTests nonRepeatableTests();
+
+    /**
+     * Whether to confirm every mutant kill by running the mutant a second time, filtering out
+     * intermittent single-run test failures.
+     */
+    @WithDefault("false")
+    boolean confirmKills();
 
     interface Mutators {
 

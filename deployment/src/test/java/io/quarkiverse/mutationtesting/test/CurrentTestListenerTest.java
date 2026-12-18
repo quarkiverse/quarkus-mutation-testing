@@ -3,7 +3,9 @@ package io.quarkiverse.mutationtesting.test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,6 +36,7 @@ public class CurrentTestListenerTest {
     void clearProperties() {
         System.clearProperty(MutantInvocations.REPORT_PROPERTY);
         System.clearProperty(MutantInvocations.PIT_XML_PROPERTY);
+        System.clearProperty(MutantInvocations.REPORT_FORMATS_PROPERTY);
     }
 
     @Test
@@ -85,6 +88,47 @@ public class CurrentTestListenerTest {
                         + "<description>removed @Transactional from the method</description></mutation>",
                 "</mutations>");
         assertThat(System.getProperty(MutantInvocations.PIT_XML_PROPERTY)).isNull();
+    }
+
+    @Test
+    public void testPlanFinishedRespectsConfiguredReportFormats(@TempDir Path tempDir) throws IOException {
+        Path report = tempDir.resolve("mutation-testing/mutations.tsv");
+        MutationReport.write(report, List.of(new Entry(
+                new Mutant("com.acme.OrderService", "save", "()V", "jakarta.transaction.Transactional",
+                        ActiveMutant.ON_METHOD),
+                Status.KILLED, "com.acme.OrderTest#saves()")));
+
+        System.setProperty(MutantInvocations.REPORT_PROPERTY, report.toString());
+        System.setProperty(MutantInvocations.REPORT_FORMATS_PROPERTY, "console");
+
+        PrintStream previousOut = System.out;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        try {
+            System.setOut(new PrintStream(captured, true, StandardCharsets.UTF_8));
+            LauncherFactory.create(LauncherConfig.builder()
+                    .enableLauncherSessionListenerAutoRegistration(false).build())
+                    .execute(LauncherDiscoveryRequestBuilder.request().selectors(selectClass(BaseCase.class)).build());
+        } finally {
+            System.setOut(previousOut);
+        }
+
+        assertThat(captured.toString(StandardCharsets.UTF_8)).contains("Mutation testing: 1 mutants, 1 killed");
+        assertThat(report.resolveSibling(PitXmlReport.FILE)).doesNotExist();
+
+        System.setProperty(MutantInvocations.REPORT_PROPERTY, report.toString());
+        System.setProperty(MutantInvocations.REPORT_FORMATS_PROPERTY, "xml");
+        ByteArrayOutputStream xmlOnlyOut = new ByteArrayOutputStream();
+        try {
+            System.setOut(new PrintStream(xmlOnlyOut, true, StandardCharsets.UTF_8));
+            LauncherFactory.create(LauncherConfig.builder()
+                    .enableLauncherSessionListenerAutoRegistration(false).build())
+                    .execute(LauncherDiscoveryRequestBuilder.request().selectors(selectClass(BaseCase.class)).build());
+        } finally {
+            System.setOut(previousOut);
+        }
+
+        assertThat(xmlOnlyOut.toString(StandardCharsets.UTF_8)).doesNotContain("Mutation testing:");
+        assertThat(report.resolveSibling(PitXmlReport.FILE)).exists();
     }
 
     static class BaseCase {

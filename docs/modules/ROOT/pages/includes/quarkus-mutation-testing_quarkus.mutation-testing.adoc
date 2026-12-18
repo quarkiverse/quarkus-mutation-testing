@@ -387,6 +387,69 @@ endif::add-copy-button-to-env-var[]
 |string
 |
 
+a|icon:lock[title=Fixed at build time] [[quarkus-mutation-testing_quarkus-mutation-testing-report-formats]] [.property-path]##link:#quarkus-mutation-testing_quarkus-mutation-testing-report-formats[`+++quarkus.mutation-testing.report.formats+++`]##
+ifdef::add-copy-button-to-config-props[]
+config_property_copy_button:+++quarkus.mutation-testing.report.formats+++[]
+endif::add-copy-button-to-config-props[]
+
+
+[.description]
+--
+Report formats produced at the end of a run (`console`, `xml`).
+
+
+ifdef::add-copy-button-to-env-var[]
+Environment variable: env_var_with_copy_button:+++QUARKUS_MUTATION_TESTING_REPORT_FORMATS+++[]
+endif::add-copy-button-to-env-var[]
+ifndef::add-copy-button-to-env-var[]
+Environment variable: `+++QUARKUS_MUTATION_TESTING_REPORT_FORMATS+++`
+endif::add-copy-button-to-env-var[]
+--
+a|list of `console`, `xml`
+|`+++console+++`, `+++xml+++`
+
+a|icon:lock[title=Fixed at build time] [[quarkus-mutation-testing_quarkus-mutation-testing-non-repeatable-tests]] [.property-path]##link:#quarkus-mutation-testing_quarkus-mutation-testing-non-repeatable-tests[`+++quarkus.mutation-testing.non-repeatable-tests+++`]##
+ifdef::add-copy-button-to-config-props[]
+config_property_copy_button:+++quarkus.mutation-testing.non-repeatable-tests+++[]
+endif::add-copy-button-to-config-props[]
+
+
+[.description]
+--
+How tests that pass before the mutants and fail after them are handled: `ignore` leaves affected mutants as `UNDECIDED` and lists the tests; `fail` also fails the run.
+
+
+ifdef::add-copy-button-to-env-var[]
+Environment variable: env_var_with_copy_button:+++QUARKUS_MUTATION_TESTING_NON_REPEATABLE_TESTS+++[]
+endif::add-copy-button-to-env-var[]
+ifndef::add-copy-button-to-env-var[]
+Environment variable: `+++QUARKUS_MUTATION_TESTING_NON_REPEATABLE_TESTS+++`
+endif::add-copy-button-to-env-var[]
+--
+a|`ignore`, `fail`
+|`+++ignore+++`
+
+a|icon:lock[title=Fixed at build time] [[quarkus-mutation-testing_quarkus-mutation-testing-confirm-kills]] [.property-path]##link:#quarkus-mutation-testing_quarkus-mutation-testing-confirm-kills[`+++quarkus.mutation-testing.confirm-kills+++`]##
+ifdef::add-copy-button-to-config-props[]
+config_property_copy_button:+++quarkus.mutation-testing.confirm-kills+++[]
+endif::add-copy-button-to-config-props[]
+
+
+[.description]
+--
+Whether to confirm every mutant kill by running the mutant a second time, filtering out intermittent single-run test failures.
+
+
+ifdef::add-copy-button-to-env-var[]
+Environment variable: env_var_with_copy_button:+++QUARKUS_MUTATION_TESTING_CONFIRM_KILLS+++[]
+endif::add-copy-button-to-env-var[]
+ifndef::add-copy-button-to-env-var[]
+Environment variable: `+++QUARKUS_MUTATION_TESTING_CONFIRM_KILLS+++`
+endif::add-copy-button-to-env-var[]
+--
+|boolean
+|`+++false+++`
+
 a|icon:lock[title=Fixed at build time] [[quarkus-mutation-testing_quarkus-mutation-testing-continuous-testing-enabled]] [.property-path]##link:#quarkus-mutation-testing_quarkus-mutation-testing-continuous-testing-enabled[`+++quarkus.mutation-testing.continuous-testing.enabled+++`]##
 ifdef::add-copy-button-to-config-props[]
 config_property_copy_button:+++quarkus.mutation-testing.continuous-testing.enabled+++[]

@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.platform.launcher.core.LauncherConfig;
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
+import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
 
 import io.quarkiverse.mutationtesting.runtime.ActiveMutant;
 import io.quarkiverse.mutationtesting.runtime.Mutant;
@@ -57,6 +58,8 @@ public class MutantInvocationsTest {
 
     private static volatile boolean killSave = true;
 
+    private static volatile boolean flakyOnce;
+
     private static Path mutantsOfTheApplication;
 
     @BeforeAll
@@ -69,6 +72,7 @@ public class MutantInvocationsTest {
     void resetState() throws IOException {
         REPETITIONS.clear();
         killSave = true;
+        flakyOnce = false;
         Path report = Path.of(REPORT);
         Files.deleteIfExists(report);
         Files.deleteIfExists(report.resolveSibling("coverage.tsv"));
@@ -76,6 +80,7 @@ public class MutantInvocationsTest {
         System.clearProperty(MutantInvocations.REPORT_PROPERTY);
         System.clearProperty(MutantInvocations.ONLY_MUTANT_PROPERTY);
         System.clearProperty(MutantInvocations.ONLY_CLASSES_PROPERTY);
+        System.clearProperty(MutantInvocations.REPORT_FORMATS_PROPERTY);
         System.clearProperty(ActiveMutant.PROPERTY);
         System.clearProperty(MutantCoverage.FILE_PROPERTY);
     }
@@ -228,6 +233,53 @@ public class MutantInvocationsTest {
                 new Entry(REFUND, Status.NOT_RUN, TimedBothMethodsCase.class.getName()));
     }
 
+    @Test
+    public void confirmKillsFiltersIntermittentFailuresAndConfirmsRepeatableKills() throws IOException {
+        writeMutants(SAVE);
+        killSave = false;
+        flakyOnce = true;
+
+        LauncherFactory.create(WITHOUT_SESSION_LISTENERS).execute(LauncherDiscoveryRequestBuilder.request()
+                .selectors(selectClass(ConfirmingCase.class))
+                .build());
+
+        assertThat(REPETITIONS).containsExactly(
+                "ConfirmingCase without a mutant",
+                "ConfirmingCase with " + SAVE.name(),
+                "ConfirmingCase with " + SAVE.name(),
+                "ConfirmingCase without a mutant");
+        assertThat(MutationReport.read(Path.of(REPORT))).singleElement()
+                .satisfies(entry -> assertThat(entry.status()).isEqualTo(Status.UNDECIDED));
+        assertThat(Files.readAllLines(Path.of(REPORT).resolveSibling(MutantInvocations.NON_REPEATABLE_TESTS_FILE)))
+                .containsExactly(ConfirmingCase.class.getName() + "#saves()");
+
+        resetState();
+        writeMutants(SAVE);
+        killSave = true;
+        LauncherFactory.create(WITHOUT_SESSION_LISTENERS).execute(LauncherDiscoveryRequestBuilder.request()
+                .selectors(selectClass(ConfirmingCase.class))
+                .build());
+
+        assertThat(MutationReport.read(Path.of(REPORT))).singleElement()
+                .satisfies(entry -> assertThat(entry.status()).isEqualTo(Status.KILLED));
+    }
+
+    @Test
+    public void failsRunWhenNonRepeatableTestsAreConfiguredToFail() throws IOException {
+        writeMutants(SAVE);
+        killSave = false;
+        SummaryGeneratingListener summary = new SummaryGeneratingListener();
+
+        LauncherFactory.create(WITHOUT_SESSION_LISTENERS).execute(LauncherDiscoveryRequestBuilder.request()
+                .selectors(selectClass(FailOnNonRepeatableCase.class))
+                .build(), summary);
+
+        assertThat(summary.getSummary().getFailures()).singleElement()
+                .satisfies(failure -> assertThat(failure.getException().getMessage())
+                        .contains("non-repeatable test failed to repeat cleanly",
+                                FailOnNonRepeatableCase.class.getName() + "#flakyAfterMutants()"));
+    }
+
     /**
      * What a test of an application does when it calls {@code Ledger#save}, which only works inside a
      * transaction.
@@ -296,6 +348,32 @@ public class MutantInvocationsTest {
         @Test
         void savesAndAudits() {
             call(LedgerAndAuditCase.class, SAVE, AUDIT);
+        }
+    }
+
+    @MutationRun(report = REPORT, confirmKills = true)
+    static class ConfirmingCase {
+
+        @Test
+        void saves() {
+            save(ConfirmingCase.class);
+            if (SAVE.name().equals(System.getProperty(ActiveMutant.PROPERTY)) && flakyOnce) {
+                flakyOnce = false;
+                fail("Intermittent single-run failure");
+            }
+        }
+    }
+
+    @MutationRun(report = REPORT, nonRepeatableTests = "fail")
+    static class FailOnNonRepeatableCase {
+
+        @Test
+        void flakyAfterMutants() {
+            boolean afterMutants = REPETITIONS.size() >= 2 && System.getProperty(ActiveMutant.PROPERTY) == null;
+            save(FailOnNonRepeatableCase.class);
+            if (afterMutants) {
+                fail("State polluted by earlier mutant run");
+            }
         }
     }
 }

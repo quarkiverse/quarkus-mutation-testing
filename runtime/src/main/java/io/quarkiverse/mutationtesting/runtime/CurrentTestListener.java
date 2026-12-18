@@ -3,8 +3,11 @@ package io.quarkiverse.mutationtesting.runtime;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.junit.platform.engine.TestExecutionResult;
@@ -66,6 +69,7 @@ public class CurrentTestListener implements TestExecutionListener {
         System.clearProperty(MutantInvocations.RUN_STARTED_PROPERTY);
         String thresholdFailure = System.clearProperty(MutantInvocations.THRESHOLD_FAILURE_PROPERTY);
         String pitXml = System.clearProperty(MutantInvocations.PIT_XML_PROPERTY);
+        Set<String> formats = parseFormats(System.clearProperty(MutantInvocations.REPORT_FORMATS_PROPERTY));
         String report = System.clearProperty(MutantInvocations.REPORT_PROPERTY);
         if (report == null) {
             System.clearProperty(MutantInvocations.MARK_LIKELY_EQUIVALENT_PROPERTY);
@@ -78,29 +82,49 @@ public class CurrentTestListener implements TestExecutionListener {
         }
         try {
             List<MutationReport.Entry> entries = MutantInvocations.finalizeLikelyEquivalent(Path.of(report));
-            Path nonRepeatableTests = Path.of(report).resolveSibling(MutantInvocations.NON_REPEATABLE_TESTS_FILE);
-            for (String line : MutationReport.summary(entries,
-                    Files.exists(nonRepeatableTests) ? Files.readAllLines(nonRepeatableTests) : List.of())) {
-                System.out.println(line);
+            if (formats.contains("console")) {
+                Path nonRepeatableTests = Path.of(report).resolveSibling(MutantInvocations.NON_REPEATABLE_TESTS_FILE);
+                for (String line : MutationReport.summary(entries,
+                        Files.exists(nonRepeatableTests) ? Files.readAllLines(nonRepeatableTests) : List.of())) {
+                    System.out.println(line);
+                }
             }
-            Path sources = Path.of(report).resolveSibling(PitXmlReport.SOURCES_FILE);
-            Path coverage = MutantInvocations.coverageNextTo(Path.of(report));
-            List<String> xml = PitXmlReport.lines(entries,
-                    Files.exists(sources) ? Files.readAllLines(sources) : List.of(),
-                    Files.exists(coverage) ? Files.readAllLines(coverage) : List.of());
-            if (pitXml != null && !pitXml.isBlank()) {
-                xml = PitXmlReport.merge(xml, Path.of(pitXml));
+            if (formats.contains("xml")) {
+                Path sources = Path.of(report).resolveSibling(PitXmlReport.SOURCES_FILE);
+                Path coverage = MutantInvocations.coverageNextTo(Path.of(report));
+                List<String> xml = PitXmlReport.lines(entries,
+                        Files.exists(sources) ? Files.readAllLines(sources) : List.of(),
+                        Files.exists(coverage) ? Files.readAllLines(coverage) : List.of());
+                if (pitXml != null && !pitXml.isBlank()) {
+                    xml = PitXmlReport.merge(xml, Path.of(pitXml));
+                }
+                Files.write(Path.of(report).resolveSibling(PitXmlReport.FILE), xml);
             }
-            Files.write(Path.of(report).resolveSibling(PitXmlReport.FILE), xml);
             if (thresholdFailure != null) {
                 System.out.println(thresholdFailure);
             }
-            System.out.println("Mutation report: " + report);
+            if (formats.contains("console")) {
+                System.out.println("Mutation report: " + report);
+            }
         } catch (IOException e) {
             System.out.println("Could not read the mutation report in " + report + ": " + e);
         } finally {
             System.clearProperty(MutantInvocations.MARK_LIKELY_EQUIVALENT_PROPERTY);
         }
+    }
+
+    private static Set<String> parseFormats(String value) {
+        if (value == null) {
+            return Set.of("console", "xml");
+        }
+        Set<String> formats = new LinkedHashSet<>();
+        for (String part : value.split(",")) {
+            String trimmed = part.trim().toLowerCase(Locale.ROOT);
+            if (!trimmed.isEmpty()) {
+                formats.add(trimmed);
+            }
+        }
+        return formats;
     }
 
     private static MethodSource methodOf(TestIdentifier testIdentifier) {
