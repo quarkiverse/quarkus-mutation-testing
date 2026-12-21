@@ -67,7 +67,7 @@ jobs:
         run: mvn -B clean verify -Dno-format -Dquarkus.version=3.40.2 -f integration-tests
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.7.1'
 
