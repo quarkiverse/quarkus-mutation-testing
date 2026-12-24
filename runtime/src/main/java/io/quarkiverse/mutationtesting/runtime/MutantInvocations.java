@@ -30,8 +30,10 @@ import org.junit.jupiter.api.extension.BeforeClassTemplateInvocationCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ClassTemplateInvocationContext;
 import org.junit.jupiter.api.extension.ClassTemplateInvocationContextProvider;
+import org.junit.jupiter.api.extension.DynamicTestInvocationContext;
 import org.junit.jupiter.api.extension.Extension;
 import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.InvocationInterceptor;
 import org.junit.jupiter.api.extension.LifecycleMethodExecutionExceptionHandler;
 import org.junit.jupiter.api.extension.TestExecutionExceptionHandler;
 import org.junit.platform.commons.support.AnnotationSupport;
@@ -467,7 +469,7 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
 
         private final class Repetition implements BeforeClassTemplateInvocationCallback,
                 AfterClassTemplateInvocationCallback, BeforeEachCallback, AfterEachCallback,
-                TestExecutionExceptionHandler, LifecycleMethodExecutionExceptionHandler {
+                TestExecutionExceptionHandler, LifecycleMethodExecutionExceptionHandler, InvocationInterceptor {
 
             private final Mutant mutant;
             private final boolean last;
@@ -523,6 +525,19 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
             @Override
             public void handleTestExecutionException(ExtensionContext context, Throwable throwable) throws Throwable {
                 failed(context, throwable);
+            }
+
+            /**
+             * JUnit does not call a {@link TestExecutionExceptionHandler} for a dynamic test.
+             */
+            @Override
+            public void interceptDynamicTest(Invocation<Void> invocation,
+                    DynamicTestInvocationContext invocationContext, ExtensionContext context) throws Throwable {
+                try {
+                    invocation.proceed();
+                } catch (Throwable throwable) {
+                    failed(context, throwable);
+                }
             }
 
             @Override
