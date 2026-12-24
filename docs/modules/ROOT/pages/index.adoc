@@ -55,6 +55,11 @@ testImplementation 'io.quarkiverse.mutationtesting:quarkus-mutation-testing:{pro
 
 The extension needs Java 21 and Quarkus 3.40 or later, and the tests have to be `@QuarkusTest` classes.
 
+All the test classes have to run in one JVM, which is the default of Maven and Gradle. With `forkCount` above 1 in
+Surefire or `maxParallelForks` above 1 in Gradle, the run fails and says so instead of writing a wrong report. JVMs
+that run one after the other, as with `reuseForks=false` in Surefire or `forkEvery` in Gradle, are not noticed, and
+the report then only has the results of the last one.
+
 == Running the mutants
 
 The mutants run inside the normal run of the tests, when `quarkus.mutation-testing.enabled` is `true`. There is no

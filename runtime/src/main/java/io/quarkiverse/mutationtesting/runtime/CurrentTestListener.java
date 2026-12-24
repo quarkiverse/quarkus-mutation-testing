@@ -66,6 +66,7 @@ public class CurrentTestListener implements TestExecutionListener {
 
     @Override
     public void testPlanExecutionFinished(TestPlan testPlan) {
+        OneJvmPerRun.planFinished();
         System.clearProperty(MutantInvocations.RUN_STARTED_PROPERTY);
         String thresholdFailure = System.clearProperty(MutantInvocations.THRESHOLD_FAILURE_PROPERTY);
         String pitXml = System.clearProperty(MutantInvocations.PIT_XML_PROPERTY);

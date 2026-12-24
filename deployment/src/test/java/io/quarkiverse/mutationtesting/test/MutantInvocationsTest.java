@@ -81,6 +81,7 @@ public class MutantInvocationsTest {
         System.clearProperty(MutantInvocations.ONLY_MUTANT_PROPERTY);
         System.clearProperty(MutantInvocations.ONLY_CLASSES_PROPERTY);
         System.clearProperty(MutantInvocations.REPORT_FORMATS_PROPERTY);
+        System.clearProperty("io.quarkiverse.mutationtesting.finished-classes." + REPORT);
         System.clearProperty(ActiveMutant.PROPERTY);
         System.clearProperty(MutantCoverage.FILE_PROPERTY);
     }
