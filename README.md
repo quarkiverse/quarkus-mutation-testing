@@ -4,7 +4,7 @@ Mutation testing for the annotations that Quarkus resolves at build time. The ex
 transaction or validation annotation at a time (`@RolesAllowed`, `@Transactional`, `@NotBlank` and the like) and
 checks that a test of the application notices.
 
-The extension is experimental and not released yet.
+The extension is experimental. Its configuration and its report can still change.
 
 ## Why
 
@@ -24,7 +24,7 @@ Every `@QuarkusTest` class is repeated for the mutants that its tests reach, in 
 ends with a summary:
 
 ```
-Mutation testing: 8 mutants, 3 killed, 1 survived, 1 undecided, 1 without coverage, 2 not switched
+Mutation testing: 8 mutants, 3 killed, 1 survived, 1 undecided, 1 without coverage, 0 not run, 2 not switched
 No test notices when VerdictsResource#unchecked is no longer @RolesAllowed. Reached by: VerdictsTest
 No test reaches VerdictsResource#untested, which is @Transactional.
 ```

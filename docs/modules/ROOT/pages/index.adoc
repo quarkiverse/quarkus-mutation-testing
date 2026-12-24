@@ -116,7 +116,7 @@ Tests that do not pass twice in the same application and so cannot decide a muta
 Mutation report: /work/orders/target/mutation-testing/mutations.tsv
 ----
 
-Every mutant ends with one of six results:
+Every mutant ends with one of these results:
 
 [cols="1,3,3"]
 |===
@@ -151,6 +151,10 @@ nothing about the mutant.
 |Likely equivalent
 |A surviving `@Transactional` mutant whose method did not perform transactional work during the reference run.
 |Excluded from the mutation score and `mutations.xml` by default. Set `quarkus.mutation-testing.mark-likely-equivalent=false` to keep them as survived.
+
+|Suppressed
+|The mutant is not tried, because `@SuppressMutant` or the configuration says so. The summary gives the reason.
+|Nothing. See <<suppressing>>.
 |===
 
 The same results are written to `mutation-testing/mutations.tsv` in the build directory (`target` with Maven, `build`
@@ -167,8 +171,8 @@ chooses which reports are emitted (`console,xml` by default).
 Every mutant that can be switched is also written to `mutations.xml` in that directory, in the format of the file
 with the same name that PIT writes, for the build servers and dashboards that already read it. The line of a mutant
 is the first line of the body of its method, because the class file does not say where an annotation is. A
-mutant that is undecided or was not run has the status `NOT_STARTED`, and a mutant that cannot be switched is left
-out.
+mutant that is undecided or was not run has the status `NOT_STARTED`, and a mutant that is suppressed or
+cannot be switched is left out.
 
 [[dev-ui]]
 == The mutants in the Dev UI
@@ -396,8 +400,10 @@ https://pitest.org[PIT] changes the body of a method, for example a condition or
 the tests of a Quarkus application. It does not cover the annotations that Quarkus resolves when it builds the
 application, such as the ones above.
 
-This extension does the opposite: it leaves the code of the methods alone and only takes annotations away. The two
-answer different questions and can be used in the same project.
+By default this extension does the opposite: it leaves the code of the methods alone and only takes away annotations
+and HTTP permissions. With `quarkus.mutation-testing.mutators.method-body=true` it also replaces whole method bodies,
+but not the conditions or return values inside them as PIT does. The two answer different questions and can be used in
+the same project.
 
 To run PIT inside `@QuarkusTest` and merge its `mutations.xml` into this extension's `mutations.xml`, add
 `pitest-maven` with JUnit 5 support, `XML` output, and a longer timeout for Quarkus startup:
