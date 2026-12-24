@@ -9,7 +9,7 @@
     </parent>
     <artifactId>quarkus-mutation-testing</artifactId>
     <name>Quarkus Mutation Testing - Runtime</name>
-    <description>Quarkus-aware mutation testing built on PIT</description>
+    <description>Mutation testing for the annotations that Quarkus resolves at build time</description>
 
     <dependencies>
         <dependency>
