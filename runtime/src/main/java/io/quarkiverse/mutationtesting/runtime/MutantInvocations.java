@@ -195,12 +195,13 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
     public Stream<ClassTemplateInvocationContext> provideClassTemplateInvocationContexts(ExtensionContext context) {
         Class<?> testClass = context.getRequiredTestClass();
         MutationRun run = AnnotationSupport.findAnnotation(testClass, MutationRun.class).orElseThrow();
+        Path reportPath = Path.of(run.report());
+        OneJvmPerRun.joinedBy(testClass.getName(), reportPath);
         if (!run.pitXml().isEmpty()) {
             System.setProperty(PIT_XML_PROPERTY, run.pitXml());
         }
         System.setProperty(MARK_LIKELY_EQUIVALENT_PROPERTY, Boolean.toString(run.markLikelyEquivalent()));
         System.setProperty(REPORT_FORMATS_PROPERTY, run.reportFormats());
-        Path reportPath = Path.of(run.report());
         if (run.markLikelyEquivalent()) {
             Path activityFile = txActivityNextTo(reportPath);
             if (!reportPath.toString().equals(System.getProperty(REPORT_PROPERTY))) {
@@ -418,6 +419,7 @@ public class MutantInvocations implements ClassTemplateInvocationContextProvider
                     throw new UncheckedIOException("Could not write the mutation report to " + reportFile, e);
                 }
                 System.setProperty(REPORT_PROPERTY, reportFile.toString());
+                OneJvmPerRun.check(reportFile);
             }
         }
 
