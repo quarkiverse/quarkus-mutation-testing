@@ -14,6 +14,7 @@ import io.quarkiverse.mutationtesting.runtime.Mutant;
 import io.quarkiverse.mutationtesting.runtime.MutationTestingBuildTimeConfig;
 import io.quarkiverse.mutationtesting.runtime.Switchability;
 import io.quarkus.arc.deployment.BeanDiscoveryFinishedBuildItem;
+import io.quarkus.arc.deployment.ValidationPhaseBuildItem;
 import io.quarkus.deployment.Capabilities;
 import io.quarkus.deployment.Capability;
 import io.quarkus.deployment.IsLocalDevelopment;
@@ -43,12 +44,13 @@ class MutationTestingDevUIProcessor {
     @BuildStep
     void showTheMutants(MutationTestingBuildTimeConfig config, Capabilities capabilities,
             ApplicationArchivesBuildItem archives, BeanDiscoveryFinishedBuildItem beanDiscovery,
-            OutputTargetBuildItem outputTarget, BuildProducer<CardPageBuildItem> cards,
+            ValidationPhaseBuildItem validationPhase, OutputTargetBuildItem outputTarget,
+            BuildProducer<CardPageBuildItem> cards,
             BuildProducer<BuildTimeActionBuildItem> actions) {
         MutantSelection selection = MutantSelection.of(config);
         Map<Mutant, Switchability> mutants = MutantDiscovery.mutants(archives.getRootArchive().getIndex(), selection);
         mutants.putAll(InterceptorBindingDiscovery.mutants(archives.getRootArchive().getIndex(),
-                beanDiscovery.getBeans(), selection));
+                validationPhase.getContext(), selection));
         mutants.putAll(MethodBodyDiscovery.mutants(archives.getRootArchive().getIndex(),
                 beanDiscovery.getBeans(), selection));
         if (config.mutators().security() && capabilities.isPresent(Capability.VERTX_HTTP)) {
