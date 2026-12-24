@@ -82,8 +82,8 @@ import io.smallrye.classfile.ClassTransform;
 import io.smallrye.classfile.CodeBuilder;
 import io.smallrye.classfile.CodeElement;
 import io.smallrye.classfile.CodeTransform;
-import io.smallrye.classfile.Label;
 import io.smallrye.classfile.attribute.RuntimeVisibleAnnotationsAttribute;
+import io.smallrye.classfile.extras.reflect.AccessFlag;
 import io.smallrye.common.annotation.Identifier;
 
 class MutationTestingProcessor {
@@ -93,14 +93,9 @@ class MutationTestingProcessor {
     private static final ClassDesc SWITCHABLE_HTTP_PERMISSION_POLICY = ClassDesc
             .ofDescriptor(SwitchableHttpPermissionPolicy.class.descriptorString());
     private static final String ABSTRACT_PATH_MATCHING_POLICY = "io.quarkus.vertx.http.runtime.security.AbstractPathMatchingHttpSecurityPolicy";
-    private static final String CHECK_PERMISSION_DESCRIPTOR = "(Lio/vertx/ext/web/RoutingContext;"
-            + "Lio/smallrye/mutiny/Uni;"
-            + "Lio/quarkus/vertx/http/runtime/security/HttpSecurityPolicy$AuthorizationRequestContext;)"
-            + "Lio/smallrye/mutiny/Uni;";
-    private static final MethodTypeDesc CHECK_PERMISSION_HOOK = MethodTypeDesc.ofDescriptor(
-            "(Ljava/lang/Object;Lio/vertx/ext/web/RoutingContext;Lio/smallrye/mutiny/Uni;"
-                    + "Lio/quarkus/vertx/http/runtime/security/HttpSecurityPolicy$AuthorizationRequestContext;)"
-                    + "Lio/smallrye/mutiny/Uni;");
+    private static final Set<String> METHODS_THAT_READ_THE_PERMISSIONS = Set.of("checkPermissions", "getAuthMechanisms");
+    private static final MethodTypeDesc HTTP_PERMISSION_POLICY_IN_FORCE = MethodTypeDesc.ofDescriptor(
+            "(Ljava/lang/Object;Lio/vertx/ext/web/RoutingContext;)Ljava/lang/Object;");
     private static final ClassDesc INTERCEPTED_METHOD_METADATA = ClassDesc
             .ofDescriptor(InterceptedMethodMetadata.class.descriptorString());
     private static final ClassDesc SWITCHABLE_INTERCEPTOR_CHAIN = ClassDesc
@@ -143,27 +138,25 @@ class MutationTestingProcessor {
         }
     }
 
+    /**
+     * Makes the policy run the methods that read its permissions on the policy that is in force, by replacing
+     * {@code this} at the start of each of them.
+     */
     private static byte[] withSwitchableHttpPermission(byte[] original) {
         ClassFile classFile = ClassFile.of();
         ClassModel model = classFile.parse(original);
         return classFile.transformClass(model, ClassTransform.transformingMethodBodies(
-                method -> method.methodName().equalsString("checkPermission")
-                        && method.methodType().equalsString(CHECK_PERMISSION_DESCRIPTOR),
+                method -> METHODS_THAT_READ_THE_PERMISSIONS.contains(method.methodName().stringValue())
+                        && !method.flags().has(AccessFlag.STATIC),
                 new CodeTransform() {
                     @Override
                     public void atStart(CodeBuilder builder) {
-                        Label runOriginal = builder.newLabel();
                         builder.aload(0)
                                 .aload(1)
-                                .aload(2)
-                                .aload(3)
-                                .invokestatic(SWITCHABLE_HTTP_PERMISSION_POLICY, "checkPermission",
-                                        CHECK_PERMISSION_HOOK)
-                                .dup()
-                                .ifnull(runOriginal)
-                                .areturn()
-                                .labelBinding(runOriginal)
-                                .pop();
+                                .invokestatic(SWITCHABLE_HTTP_PERMISSION_POLICY, "inForce",
+                                        HTTP_PERMISSION_POLICY_IN_FORCE)
+                                .checkcast(ClassDesc.of(ABSTRACT_PATH_MATCHING_POLICY))
+                                .astore(0);
                     }
 
                     @Override
