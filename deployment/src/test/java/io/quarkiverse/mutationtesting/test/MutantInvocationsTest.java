@@ -18,7 +18,9 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.ClassOrderer;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.platform.launcher.core.LauncherConfig;
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
@@ -116,6 +118,20 @@ public class MutantInvocationsTest {
             assertThat(entry).extracting(Entry::mutant, Entry::status).containsExactly(SAVE, Status.KILLED);
             assertThat(entry.detail()).contains("FirstCase#");
         });
+    }
+
+    @Test
+    public void aDynamicTestKillsAMutantWithoutFailingTheRun() throws IOException {
+        writeMutants(SAVE);
+        SummaryGeneratingListener summary = new SummaryGeneratingListener();
+
+        LauncherFactory.create(WITHOUT_SESSION_LISTENERS).execute(LauncherDiscoveryRequestBuilder.request()
+                .selectors(selectClass(DynamicCase.class))
+                .build(), summary);
+
+        assertThat(summary.getSummary().getFailures()).isEmpty();
+        assertThat(MutationReport.read(Path.of(REPORT)))
+                .containsExactly(new Entry(SAVE, Status.KILLED, DynamicCase.class.getName() + "#saves()[#1]"));
     }
 
     @Test
@@ -313,6 +329,15 @@ public class MutantInvocationsTest {
         @Test
         void saves() {
             save(FirstCase.class);
+        }
+    }
+
+    @MutationRun(report = REPORT)
+    static class DynamicCase {
+
+        @TestFactory
+        DynamicTest saves() {
+            return DynamicTest.dynamicTest("saves", () -> save(DynamicCase.class));
         }
     }
 
