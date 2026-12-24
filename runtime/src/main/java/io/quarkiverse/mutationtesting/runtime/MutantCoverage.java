@@ -134,12 +134,20 @@ public final class MutantCoverage {
         }
     }
 
+    static boolean isRecording() {
+        return coverageFile() != null;
+    }
+
     static void reachedConfig(String key) {
         recordTarget(key);
     }
 
+    private static String coverageFile() {
+        return System.getProperty(FILE_PROPERTY, System.getenv(FILE_ENVIRONMENT_VARIABLE));
+    }
+
     private static void recordTarget(String target) {
-        String file = System.getProperty(FILE_PROPERTY, System.getenv(FILE_ENVIRONMENT_VARIABLE));
+        String file = coverageFile();
         if (file == null) {
             return;
         }

@@ -1,241 +1,234 @@
 package io.quarkiverse.mutationtesting.runtime;
 
-import java.security.Permission;
+import java.lang.reflect.AccessibleObject;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
-import jakarta.enterprise.context.spi.CreationalContext;
-import jakarta.enterprise.inject.spi.Bean;
-import jakarta.enterprise.inject.spi.BeanManager;
+import jakarta.enterprise.inject.Default;
+import jakarta.enterprise.inject.Instance;
 
 import io.quarkus.arc.Arc;
 import io.quarkus.arc.ArcContainer;
-import io.quarkus.security.StringPermission;
 import io.quarkus.security.identity.SecurityIdentity;
-import io.quarkus.vertx.http.runtime.PolicyConfig;
 import io.quarkus.vertx.http.runtime.PolicyMappingConfig;
 import io.quarkus.vertx.http.runtime.PolicyMappingConfig.AppliesTo;
+import io.quarkus.vertx.http.runtime.VertxHttpBuildTimeConfig;
 import io.quarkus.vertx.http.runtime.VertxHttpConfig;
+import io.quarkus.vertx.http.runtime.security.AbstractPathMatchingHttpSecurityPolicy;
+import io.quarkus.vertx.http.runtime.security.HttpSecurityConfiguration;
 import io.quarkus.vertx.http.runtime.security.HttpSecurityPolicy;
-import io.quarkus.vertx.http.runtime.security.HttpSecurityPolicy.AuthorizationRequestContext;
-import io.quarkus.vertx.http.runtime.security.HttpSecurityPolicy.CheckResult;
-import io.quarkus.vertx.http.runtime.security.ImmutablePathMatcher;
 import io.quarkus.vertx.http.runtime.security.PathMatchingHttpSecurityPolicy;
 import io.smallrye.mutiny.Uni;
 import io.vertx.ext.web.RoutingContext;
 
 /**
- * Runtime hook called from {@code AbstractPathMatchingHttpSecurityPolicy#checkPermission} in tests so that
- * HTTP permission entries ({@code quarkus.http.auth.permission.*}) record coverage and can be skipped one at a
- * time while the corresponding configuration mutant is active.
+ * Runtime hook called from {@link AbstractPathMatchingHttpSecurityPolicy} in tests so that HTTP permission
+ * entries ({@code quarkus.http.auth.permission.*}) record coverage and can be removed one at a time while the
+ * corresponding configuration mutant is active.
+ * <p>
+ * The rules of Quarkus are not repeated here. Without a permission, the request is checked by another policy
+ * of Quarkus, built from the permissions that are left. A permission is reached by a request when Quarkus
+ * would choose other checks for that request without it.
  */
 public final class SwitchableHttpPermissionPolicy {
 
     private static final String PREFIX = "quarkus.http.auth.permission";
 
-    private SwitchableHttpPermissionPolicy() {
+    private static final Map<Object, SwitchableHttpPermissionPolicy> SWITCHABLE = Collections
+            .synchronizedMap(new WeakHashMap<>());
+
+    private final AppliesTo appliesTo;
+    private final VertxHttpConfig httpConfig;
+    private final String rootPath;
+    private final Instance<HttpSecurityPolicy> installedPolicies;
+    private final Map<String, Object> configured = new LinkedHashMap<>();
+    private final List<Object> programmatic;
+    private final Map<String, Object> policiesWithout = new ConcurrentHashMap<>();
+    private final Object choice;
+    private final Map<String, Object> choicesWithout = new LinkedHashMap<>();
+
+    private SwitchableHttpPermissionPolicy(AppliesTo appliesTo, ArcContainer container) {
+        this.appliesTo = appliesTo;
+        this.httpConfig = container.instance(VertxHttpConfig.class).get();
+        this.rootPath = container.instance(VertxHttpBuildTimeConfig.class).get().rootPath();
+        this.installedPolicies = container.select(HttpSecurityPolicy.class, Default.Literal.INSTANCE);
+        Map<String, PolicyMappingConfig> permissions = httpConfig.auth().permissions();
+        permissions.forEach((name, permission) -> {
+            List<?> effective = (List<?>) QuarkusInternals.call(QuarkusInternals.TO_PERMISSIONS, null,
+                    Map.of(name, permission));
+            if (!effective.isEmpty()) {
+                configured.put(name, effective.get(0));
+            }
+        });
+        List<?> all = (List<?>) QuarkusInternals.call(QuarkusInternals.ALL_PERMISSIONS,
+                QuarkusInternals.call(QuarkusInternals.CONFIGURATION, null));
+        this.programmatic = List.copyOf(all.subList(configured.size(), all.size()));
+
+        Map<String, Object> marked = new LinkedHashMap<>();
+        configured.forEach((name, permission) -> marked.put(name, QuarkusInternals.withMarkerPolicy(permission)));
+        List<Object> markedProgrammatic = programmatic.stream().map(QuarkusInternals::withMarkerPolicy).toList();
+        this.choice = policyOf(marked.values(), markedProgrammatic);
+        for (String name : marked.keySet()) {
+            if (!"permit".equalsIgnoreCase(permissions.get(name).policy().trim())) {
+                choicesWithout.put(name, policyOf(without(marked, name), markedProgrammatic));
+            }
+        }
     }
 
     /**
-     * Records HTTP permission coverage and, when a matching permission mutant is active, evaluates the
-     * remaining permissions instead of letting Quarkus run the muted permission. Returns {@code null} to
-     * run Quarkus's original check unchanged.
+     * The policy that has to check the request: the given one, or the one without the permission that the
+     * active mutant removes.
+     *
+     * @param policy the {@code AbstractPathMatchingHttpSecurityPolicy} that Quarkus is about to use
      */
-    public static Uni<CheckResult> checkPermission(Object policy, RoutingContext event, Uni<SecurityIdentity> identity,
-            AuthorizationRequestContext requestContext) {
-        if (!(policy instanceof PathMatchingHttpSecurityPolicy)) {
-            return null;
+    public static Object inForce(Object policy, RoutingContext event) {
+        String removed = ActiveMutant.configMutant(PREFIX);
+        if (removed == null && !MutantCoverage.isRecording()) {
+            return policy;
         }
+        AppliesTo appliesTo = appliesTo(policy);
         ArcContainer container = Arc.container();
-        if (container == null) {
-            return null;
+        if (appliesTo == null || container == null) {
+            return policy;
         }
-        VertxHttpConfig httpConfig = container.instance(VertxHttpConfig.class).get();
-        if (httpConfig == null) {
-            return null;
-        }
-        String path = event.normalizedPath();
-        String method = event.request().method().name();
-        List<PermissionEntry> active = matchingEntries(httpConfig, path, method, null);
-        for (PermissionEntry entry : active) {
-            if (!"permit".equalsIgnoreCase(entry.mapping().policy().trim())) {
-                MutantCoverage.reachedConfig(PREFIX + "." + entry.name());
-            }
-        }
-        String muted = ActiveMutant.configMutant(PREFIX);
-        if (muted == null || active.stream().noneMatch(entry -> entry.name().equals(muted))) {
-            return null;
-        }
-        List<PermissionEntry> remaining = matchingEntries(httpConfig, path, method, muted);
-        if (remaining.isEmpty()) {
-            return CheckResult.permit();
-        }
-        return checkSequentially(httpConfig, remaining, 0, event, identity, requestContext);
+        SwitchableHttpPermissionPolicy switchable = SWITCHABLE.computeIfAbsent(policy,
+                original -> new SwitchableHttpPermissionPolicy(appliesTo, container));
+        switchable.recordReached(event);
+        return removed == null || !switchable.configured.containsKey(removed) ? policy
+                : switchable.policyWithout(removed);
     }
 
-    private static List<PermissionEntry> matchingEntries(VertxHttpConfig httpConfig, String path, String method,
-            String excluded) {
-        Map<String, PolicyMappingConfig> permissions = httpConfig.auth().permissions();
-        if (permissions == null || permissions.isEmpty()) {
-            return List.of();
+    /**
+     * Quarkus checks the permissions of the endpoints with a plain path matching policy. The management
+     * interface has permissions of its own, which are not mutated.
+     */
+    private static AppliesTo appliesTo(Object policy) {
+        if (policy instanceof PathMatchingHttpSecurityPolicy) {
+            return AppliesTo.ALL;
         }
-        ImmutablePathMatcher.ImmutablePathMatcherBuilder<List<PermissionEntry>> unsharedBuilder = ImmutablePathMatcher
-                .<List<PermissionEntry>> builder()
-                .handlerAccumulator(List::addAll);
-        boolean hasUnshared = false;
-        List<ImmutablePathMatcher<List<PermissionEntry>>> sharedMatchers = new ArrayList<>();
-
-        for (Map.Entry<String, PolicyMappingConfig> entry : permissions.entrySet()) {
-            String name = entry.getKey();
-            PolicyMappingConfig mapping = entry.getValue();
-            if (name.equals(excluded) || !mapping.enabled().orElse(true) || mapping.appliesTo() != AppliesTo.ALL) {
-                continue;
-            }
-            List<String> paths = mapping.paths().orElse(List.of());
-            if (paths.isEmpty()) {
-                continue;
-            }
-            Set<String> methods = new HashSet<>();
-            for (String m : mapping.methods().orElse(List.of())) {
-                methods.add(m.toUpperCase());
-            }
-            PermissionEntry permissionEntry = new PermissionEntry(name, mapping, methods);
-            if (mapping.shared()) {
-                ImmutablePathMatcher.ImmutablePathMatcherBuilder<List<PermissionEntry>> sharedBuilder = ImmutablePathMatcher
-                        .<List<PermissionEntry>> builder()
-                        .handlerAccumulator(List::addAll);
-                for (String pattern : paths) {
-                    sharedBuilder.addPath(pattern, new ArrayList<>(List.of(permissionEntry)));
-                }
-                sharedMatchers.add(sharedBuilder.build());
-            } else {
-                for (String pattern : paths) {
-                    unsharedBuilder.addPath(pattern, new ArrayList<>(List.of(permissionEntry)));
-                    hasUnshared = true;
-                }
-            }
-        }
-
-        List<PermissionEntry> matched = new ArrayList<>();
-        for (ImmutablePathMatcher<List<PermissionEntry>> shared : sharedMatchers) {
-            collectMethodMatches(shared.match(path), method, matched);
-        }
-        if (hasUnshared) {
-            collectMethodMatches(unsharedBuilder.build().match(path), method, matched);
-        }
-        return matched;
+        return policy.getClass() == AbstractPathMatchingHttpSecurityPolicy.class ? AppliesTo.JAXRS : null;
     }
 
-    private static void collectMethodMatches(ImmutablePathMatcher.PathMatch<List<PermissionEntry>> pathMatch,
-            String method, List<PermissionEntry> matched) {
-        if (pathMatch == null || pathMatch.getValue() == null) {
+    private void recordReached(RoutingContext event) {
+        if (!MutantCoverage.isRecording()) {
             return;
         }
-        String upperMethod = method.toUpperCase();
-        List<PermissionEntry> specific = new ArrayList<>();
-        List<PermissionEntry> allMethods = new ArrayList<>();
-        for (PermissionEntry candidate : pathMatch.getValue()) {
-            if (candidate.methods().isEmpty()) {
-                allMethods.add(candidate);
-            } else if (candidate.methods().contains(upperMethod)) {
-                specific.add(candidate);
+        Object chosen = QuarkusInternals.call(QuarkusInternals.CHOOSE_CHECKS, choice, event);
+        choicesWithout.forEach((name, choiceWithout) -> {
+            if (!chosen.equals(QuarkusInternals.call(QuarkusInternals.CHOOSE_CHECKS, choiceWithout, event))) {
+                MutantCoverage.reachedConfig(PREFIX + "." + name);
             }
-        }
-        matched.addAll(specific.isEmpty() ? allMethods : specific);
-    }
-
-    private static Uni<CheckResult> checkSequentially(VertxHttpConfig httpConfig, List<PermissionEntry> entries,
-            int index, RoutingContext event, Uni<SecurityIdentity> identity, AuthorizationRequestContext requestContext) {
-        if (index >= entries.size()) {
-            return CheckResult.permit();
-        }
-        return evaluatePolicy(httpConfig, entries.get(index).mapping().policy(), event, identity, requestContext)
-                .flatMap(result -> result.isPermitted()
-                        ? checkSequentially(httpConfig, entries, index + 1, event, identity, requestContext)
-                        : CheckResult.deny());
-    }
-
-    private static Uni<CheckResult> evaluatePolicy(VertxHttpConfig httpConfig, String policyName, RoutingContext event,
-            Uni<SecurityIdentity> identity, AuthorizationRequestContext requestContext) {
-        if ("permit".equalsIgnoreCase(policyName)) {
-            return CheckResult.permit();
-        }
-        if ("deny".equalsIgnoreCase(policyName)) {
-            return CheckResult.deny();
-        }
-        if ("authenticated".equalsIgnoreCase(policyName)) {
-            return identity.map(id -> id == null || id.isAnonymous() ? CheckResult.DENY : CheckResult.PERMIT);
-        }
-        PolicyConfig rolePolicy = httpConfig.auth().rolePolicy().get(policyName);
-        if (rolePolicy != null) {
-            return evaluateRolePolicy(rolePolicy, identity);
-        }
-        HttpSecurityPolicy customPolicy = findNamedPolicy(policyName);
-        if (customPolicy != null) {
-            return customPolicy.checkPermission(event, identity, requestContext);
-        }
-        return CheckResult.deny();
-    }
-
-    private static Uni<CheckResult> evaluateRolePolicy(PolicyConfig rolePolicy, Uni<SecurityIdentity> identity) {
-        return identity.flatMap(id -> {
-            if (id == null || id.isAnonymous()) {
-                return CheckResult.deny();
-            }
-            List<String> rolesAllowed = rolePolicy.rolesAllowed();
-            boolean roleMatches = rolesAllowed.isEmpty();
-            for (String role : rolesAllowed) {
-                if ("**".equals(role) || id.hasRole(role)) {
-                    roleMatches = true;
-                    break;
-                }
-            }
-            if (!roleMatches) {
-                return CheckResult.deny();
-            }
-            if (rolePolicy.permissions().isEmpty() && rolePolicy.roles().isEmpty()) {
-                return CheckResult.permit();
-            }
-            List<Permission> requiredPermissions = new ArrayList<>();
-            for (Map.Entry<String, List<String>> permEntry : rolePolicy.permissions().entrySet()) {
-                requiredPermissions.add(new StringPermission(permEntry.getKey(),
-                        permEntry.getValue().toArray(String[]::new)));
-            }
-            for (Map.Entry<String, List<String>> rolePerm : rolePolicy.roles().entrySet()) {
-                if (id.hasRole(rolePerm.getKey())) {
-                    for (String perm : rolePerm.getValue()) {
-                        requiredPermissions.add(new StringPermission(perm));
-                    }
-                }
-            }
-            return checkRequiredPermissions(id, requiredPermissions, 0);
         });
     }
 
-    private static Uni<CheckResult> checkRequiredPermissions(SecurityIdentity id, List<Permission> permissions, int index) {
-        if (index >= permissions.size()) {
-            return CheckResult.permit();
-        }
-        return id.checkPermission(permissions.get(index))
-                .flatMap(granted -> granted ? checkRequiredPermissions(id, permissions, index + 1) : CheckResult.deny());
+    private Object policyWithout(String removed) {
+        return policiesWithout.computeIfAbsent(removed, name -> policyOf(without(configured, name), programmatic));
     }
 
-    private static HttpSecurityPolicy findNamedPolicy(String policyName) {
-        BeanManager beanManager = Arc.container().beanManager();
-        for (Bean<?> bean : beanManager.getBeans(HttpSecurityPolicy.class)) {
-            CreationalContext<?> context = beanManager.createCreationalContext(bean);
-            HttpSecurityPolicy policy = (HttpSecurityPolicy) beanManager.getReference(bean,
-                    HttpSecurityPolicy.class, context);
-            if (policyName.equals(policy.name())) {
-                return policy;
+    private Object policyOf(Collection<Object> configuredPermissions, List<Object> programmaticPermissions) {
+        List<Object> permissions = new ArrayList<>(configuredPermissions);
+        permissions.addAll(programmaticPermissions);
+        return QuarkusInternals.create(QuarkusInternals.POLICY, permissions, httpConfig.auth().rolePolicy(), rootPath,
+                installedPolicies, appliesTo);
+    }
+
+    private static Collection<Object> without(Map<String, Object> permissions, String removed) {
+        Map<String, Object> remaining = new LinkedHashMap<>(permissions);
+        remaining.remove(removed);
+        return remaining.values();
+    }
+
+    /**
+     * Stands for the policy of one permission, to recognize the permission among the chosen checks.
+     */
+    private static final class MarkerPolicy implements HttpSecurityPolicy {
+
+        @Override
+        public Uni<CheckResult> checkPermission(RoutingContext request, Uni<SecurityIdentity> identity,
+                AuthorizationRequestContext requestContext) {
+            throw new UnsupportedOperationException("Only used to find the permissions of a request");
+        }
+    }
+
+    /**
+     * The members of Quarkus that build a path matching policy. They are not public, and looked up only when
+     * mutants are run, so that other tests do not depend on them.
+     */
+    private static final class QuarkusInternals {
+
+        static final Constructor<?> POLICY;
+        static final Method CHOOSE_CHECKS;
+        static final Method CONFIGURATION;
+        static final Method ALL_PERMISSIONS;
+        static final Method TO_PERMISSIONS;
+        private static final Class<?> PERMISSION;
+        private static final Constructor<?> NAMED_POLICY;
+
+        static {
+            try {
+                String configuration = HttpSecurityConfiguration.class.getName();
+                ClassLoader loader = HttpSecurityConfiguration.class.getClassLoader();
+                PERMISSION = Class.forName(configuration + "$HttpPermissionCarrier", false, loader);
+                NAMED_POLICY = accessible(Class.forName(configuration + "$Policy", false, loader)
+                        .getDeclaredConstructor(String.class, HttpSecurityPolicy.class));
+                POLICY = accessible(AbstractPathMatchingHttpSecurityPolicy.class.getDeclaredConstructor(List.class,
+                        Map.class, String.class, Instance.class, AppliesTo.class));
+                CHOOSE_CHECKS = accessible(AbstractPathMatchingHttpSecurityPolicy.class
+                        .getDeclaredMethod("getHttpSecurityPolicies", RoutingContext.class));
+                CONFIGURATION = accessible(HttpSecurityConfiguration.class.getDeclaredMethod("get"));
+                ALL_PERMISSIONS = accessible(HttpSecurityConfiguration.class.getDeclaredMethod("httpPermissions"));
+                TO_PERMISSIONS = accessible(HttpSecurityConfiguration.class
+                        .getDeclaredMethod("adaptToHttpPermissionCarriers", Map.class));
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(
+                        "The mutants of " + PREFIX + ".* cannot be run with this version of Quarkus", e);
             }
         }
-        return null;
-    }
 
-    private record PermissionEntry(String name, PolicyMappingConfig mapping, Set<String> methods) {
+        static Object withMarkerPolicy(Object permission) {
+            Object marker = create(NAMED_POLICY, null, new MarkerPolicy());
+            return Proxy.newProxyInstance(PERMISSION.getClassLoader(), new Class<?>[] { PERMISSION },
+                    (proxy, method, arguments) -> method.getName().equals("getPolicy") ? marker
+                            : call(accessible(method), permission, arguments));
+        }
+
+        static Object call(Method method, Object target, Object... arguments) {
+            try {
+                return method.invoke(target, arguments);
+            } catch (InvocationTargetException e) {
+                throw unwrapped(e);
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        static Object create(Constructor<?> constructor, Object... arguments) {
+            try {
+                return constructor.newInstance(arguments);
+            } catch (InvocationTargetException e) {
+                throw unwrapped(e);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        private static RuntimeException unwrapped(InvocationTargetException e) {
+            return e.getCause() instanceof RuntimeException cause ? cause : new IllegalStateException(e.getCause());
+        }
+
+        private static <T extends AccessibleObject> T accessible(T member) {
+            member.setAccessible(true);
+            return member;
+        }
     }
 }
