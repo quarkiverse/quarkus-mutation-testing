@@ -357,10 +357,10 @@ The extension takes away, one at a time:
 * HTTP permissions configured with `quarkus.http.auth.permission.*` (other than `permit`),
 * `@Transactional` on a method or class,
 * `@Valid` and the constraints of `jakarta.validation.constraints` on a method, parameter, or field,
-* other CDI interceptor bindings on a bean method or class (such as `@CacheResult`, `@Retry`, or custom bindings),
+* other CDI interceptor bindings on a bean method or class (such as `@CacheResult` or custom bindings),
   by skipping the matching interceptors in ArC's invocation chain at run time.
 
-Metrics and tracing bindings (`@Counted`, `@Timed`, `@SimplyTimed`, `@Metered`, `@ConcurrentGauge`, `@WithSpan`),
+Metrics and tracing bindings (`@Counted`, `@Timed`, `@SimplyTimed`, `@Metered`, `@ConcurrentGauge`, `@Observed`, `@WithSpan`),
 constraints of other packages, classes of the dependencies of the application, and test classes are left alone by
 default.
 
@@ -371,12 +371,16 @@ kill such a mutant when the class rejects that caller too. The same goes for `@T
 bindings: without the one of the method, a class-level binding on the bean still applies unless suppressed or removed
 at the class level.
 
+Fault tolerance annotations, such as `@Retry`, `@Timeout` and `@Fallback`, are not mutated. One interceptor applies
+all the ones of a method, so one of them cannot be taken away while the others stay.
+
 Some mutants are found and reported as not switched, because switching the annotation off in the running application
 would not behave like deleting it:
 
 * the class has more than one method with the same name,
 * the class carries `@PermissionsAllowed` with `params`, a custom `permission` class, or a `@PermissionChecker` that
-  takes arguments of the method.
+  takes arguments of the method,
+* the class carries the same interceptor binding as the method, with other values.
 
 A mutant that changes nothing for the application, such as a constraint that an earlier check already enforces, is
 not recognized as such. It is reported as survived.

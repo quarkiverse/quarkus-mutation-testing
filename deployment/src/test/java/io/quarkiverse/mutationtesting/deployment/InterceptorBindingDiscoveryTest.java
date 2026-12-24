@@ -19,9 +19,15 @@ class InterceptorBindingDiscoveryTest {
     }
 
     @Test
-    void allowsFunctionalAndCustomInterceptorBindings() {
+    void excludesFaultToleranceBecauseOneInterceptorAppliesAllItsAnnotations() {
         assertThat(InterceptorBindingDiscovery.isExcluded(
-                DotName.createSimple("org.eclipse.microprofile.faulttolerance.Retry"))).isFalse();
+                DotName.createSimple("org.eclipse.microprofile.faulttolerance.Retry"))).isTrue();
+        assertThat(InterceptorBindingDiscovery.isExcluded(
+                DotName.createSimple("io.smallrye.faulttolerance.api.RateLimit"))).isTrue();
+    }
+
+    @Test
+    void allowsFunctionalAndCustomInterceptorBindings() {
         assertThat(InterceptorBindingDiscovery.isExcluded(
                 DotName.createSimple("io.quarkus.cache.CacheResult"))).isFalse();
         assertThat(InterceptorBindingDiscovery.isExcluded(

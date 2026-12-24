@@ -52,6 +52,7 @@ import io.quarkus.arc.deployment.AnnotationsTransformerBuildItem;
 import io.quarkus.arc.deployment.BeanDiscoveryFinishedBuildItem;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
 import io.quarkus.arc.deployment.UnremovableBeanBuildItem;
+import io.quarkus.arc.deployment.ValidationPhaseBuildItem;
 import io.quarkus.arc.impl.InterceptedMethodMetadata;
 import io.quarkus.arc.impl.InvocationContexts;
 import io.quarkus.arc.processor.BeanInfo;
@@ -324,7 +325,8 @@ class MutationTestingProcessor {
     @BuildStep(onlyIf = IsTest.class)
     void repeatTestClassesForTheMutants(MutationTestingBuildTimeConfig config, Capabilities capabilities,
             ApplicationArchivesBuildItem archives, CombinedIndexBuildItem combinedIndex,
-            BeanDiscoveryFinishedBuildItem beanDiscovery, OutputTargetBuildItem outputTarget,
+            BeanDiscoveryFinishedBuildItem beanDiscovery, ValidationPhaseBuildItem validationPhase,
+            OutputTargetBuildItem outputTarget,
             BuildProducer<GeneratedResourceBuildItem> resources,
             BuildProducer<BytecodeTransformerBuildItem> transformers) {
         if (!config.enabled()) {
@@ -334,7 +336,7 @@ class MutationTestingProcessor {
         MutantSelection selection = MutantSelection.of(config, projectDirectory);
         Map<Mutant, Switchability> mutants = MutantDiscovery.mutants(archives.getRootArchive().getIndex(), selection);
         mutants.putAll(InterceptorBindingDiscovery.mutants(archives.getRootArchive().getIndex(),
-                beanDiscovery.getBeans(), selection));
+                validationPhase.getContext(), selection));
         mutants.putAll(MethodBodyDiscovery.mutants(archives.getRootArchive().getIndex(),
                 beanDiscovery.getBeans(), selection));
         if (config.mutators().security() && capabilities.isPresent(Capability.VERTX_HTTP)) {

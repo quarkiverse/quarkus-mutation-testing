@@ -20,7 +20,8 @@ public enum Switchability {
 
     /**
      * The class has an annotation of the same kind, which would apply once the one of the method is gone and
-     * which the switch cannot apply: a security annotation that asks for a permission.
+     * which the switch cannot apply: a security annotation that asks for a permission, or an interceptor binding
+     * with other values.
      */
     SAME_KIND_ON_CLASS("the class has an annotation of the same kind");
 

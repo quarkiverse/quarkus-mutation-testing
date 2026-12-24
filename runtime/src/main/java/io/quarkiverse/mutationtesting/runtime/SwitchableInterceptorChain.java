@@ -1,12 +1,16 @@
 package io.quarkiverse.mutationtesting.runtime;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+
+import jakarta.interceptor.InterceptorBinding;
 
 import io.quarkus.arc.InjectableInterceptor;
 import io.quarkus.arc.impl.InterceptedMethodMetadata;
@@ -84,10 +88,11 @@ public final class SwitchableInterceptorChain {
             return metadata;
         }
 
+        Set<String> lost = lostWithout(skipped, method, metadata.bindings);
         List<InterceptorInvocation> filteredChain = new ArrayList<>(metadata.chain.size());
         boolean removed = false;
         for (InterceptorInvocation invocation : metadata.chain) {
-            if (handlesBinding(invocation, skipped)) {
+            if (handlesAnyOf(invocation, lost)) {
                 removed = true;
             } else {
                 filteredChain.add(invocation);
@@ -99,7 +104,7 @@ public final class SwitchableInterceptorChain {
 
         Set<Annotation> filteredBindings = new LinkedHashSet<>();
         for (Annotation binding : metadata.bindings) {
-            if (!binding.annotationType().getName().equals(skipped)) {
+            if (!lost.contains(binding.annotationType().getName())) {
                 filteredBindings.add(binding);
             }
         }
@@ -134,7 +139,7 @@ public final class SwitchableInterceptorChain {
                 ActiveMutant.ON_METHOD);
         if (methodBinding != null && !DEDICATED_BINDINGS.contains(methodBinding)
                 && containsBinding(bindings, methodBinding)) {
-            return methodBinding;
+            return declaresAnnotation(method.getDeclaringClass(), methodBinding) ? null : methodBinding;
         }
         String classBinding = ActiveMutant.annotationRemovedFromClass(className);
         if (classBinding != null && !DEDICATED_BINDINGS.contains(classBinding)
@@ -154,8 +159,8 @@ public final class SwitchableInterceptorChain {
         return false;
     }
 
-    private static boolean declaresAnnotation(Method method, String annotationName) {
-        for (Annotation annotation : method.getDeclaredAnnotations()) {
+    private static boolean declaresAnnotation(AnnotatedElement element, String annotationName) {
+        for (Annotation annotation : element.getDeclaredAnnotations()) {
             if (annotation.annotationType().getName().equals(annotationName)) {
                 return true;
             }
@@ -163,11 +168,45 @@ public final class SwitchableInterceptorChain {
         return false;
     }
 
-    private static boolean handlesBinding(InterceptorInvocation invocation, String skipped) {
+    /**
+     * The bindings that are gone with the skipped one: itself and the ones that it brings to the method, unless
+     * another annotation of the method or of its class brings them too.
+     */
+    private static Set<String> lostWithout(String skipped, Method method, Set<Annotation> bindings) {
+        Set<String> lost = new HashSet<>();
+        for (Annotation binding : bindings) {
+            if (binding.annotationType().getName().equals(skipped)) {
+                addWithTransitiveBindings(binding.annotationType(), lost);
+            }
+        }
+        Set<String> kept = new HashSet<>();
+        for (AnnotatedElement element : List.of(method, method.getDeclaringClass())) {
+            for (Annotation annotation : element.getDeclaredAnnotations()) {
+                if (!annotation.annotationType().getName().equals(skipped)) {
+                    addWithTransitiveBindings(annotation.annotationType(), kept);
+                }
+            }
+        }
+        lost.removeAll(kept);
+        return lost;
+    }
+
+    private static void addWithTransitiveBindings(Class<? extends Annotation> type, Set<String> bindings) {
+        if (!bindings.add(type.getName())) {
+            return;
+        }
+        for (Annotation annotation : type.getDeclaredAnnotations()) {
+            if (annotation.annotationType().isAnnotationPresent(InterceptorBinding.class)) {
+                addWithTransitiveBindings(annotation.annotationType(), bindings);
+            }
+        }
+    }
+
+    private static boolean handlesAnyOf(InterceptorInvocation invocation, Set<String> lost) {
         try {
             InjectableInterceptor<?> interceptor = (InjectableInterceptor<?>) INTERCEPTOR_FIELD.get(invocation);
             for (Annotation binding : interceptor.getInterceptorBindings()) {
-                if (binding.annotationType().getName().equals(skipped)) {
+                if (lost.contains(binding.annotationType().getName())) {
                     return true;
                 }
             }

@@ -1,12 +1,10 @@
 package io.quarkiverse.mutationtesting.deployment;
 
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.ClassInfo;
@@ -17,6 +15,7 @@ import org.jboss.jandex.MethodInfo;
 import io.quarkiverse.mutationtesting.runtime.ActiveMutant;
 import io.quarkiverse.mutationtesting.runtime.Mutant;
 import io.quarkiverse.mutationtesting.runtime.Switchability;
+import io.quarkus.arc.processor.BeanDeploymentValidator.ValidationContext;
 import io.quarkus.arc.processor.BeanInfo;
 
 /**
@@ -43,22 +42,36 @@ final class InterceptorBindingDiscovery {
             DotNames.MP_METRICS_SIMPLY_TIMED,
             DotNames.MP_METRICS_METERED,
             DotNames.MP_METRICS_CONCURRENT_GAUGE,
-            DotNames.OTEL_WITH_SPAN);
+            DotNames.OTEL_WITH_SPAN,
+            DotNames.MICROMETER_OBSERVED);
+
+    /**
+     * One interceptor applies all the fault tolerance annotations of a method, so none of them can be taken away
+     * alone.
+     */
+    private static final List<String> FAULT_TOLERANCE_PACKAGES = List.of("org.eclipse.microprofile.faulttolerance.",
+            "io.smallrye.faulttolerance.api.");
 
     private InterceptorBindingDiscovery() {
     }
 
     static boolean isExcluded(DotName binding) {
-        return EXCLUDED_BINDINGS.contains(binding);
+        String name = binding.toString();
+        return EXCLUDED_BINDINGS.contains(binding) || FAULT_TOLERANCE_PACKAGES.stream().anyMatch(name::startsWith);
     }
 
-    static Map<Mutant, Switchability> mutants(IndexView rootIndex, Collection<BeanInfo> beans,
+    /**
+     * @param beans the beans once ArC has initialized them, because it does not know their intercepted methods before
+     */
+    static Map<Mutant, Switchability> mutants(IndexView rootIndex, ValidationContext beans,
             MutantSelection selection) {
         if (!selection.interceptorBindings()) {
             return Map.of();
         }
-        Set<Mutant> discovered = new LinkedHashSet<>();
-        for (BeanInfo bean : beans) {
+        Map<Mutant, Switchability> mutants = new TreeMap<>(MutantDiscovery.STABLE_ORDER);
+        List<BeanInfo> usedAndRemoved = new ArrayList<>(beans.beans().collect());
+        usedAndRemoved.addAll(beans.removedBeans().collect());
+        for (BeanInfo bean : usedAndRemoved) {
             if (!bean.isClassBean() || bean.isInterceptor() || bean.getBeanClass() == null) {
                 continue;
             }
@@ -89,22 +102,27 @@ final class InterceptorBindingDiscovery {
                         continue;
                     }
                     if (method.hasDeclaredAnnotation(bindingName)) {
-                        discovered.add(new Mutant(declaringName, method.name(), method.descriptor(),
-                                bindingName.toString(), ActiveMutant.ON_METHOD));
+                        mutants.put(new Mutant(declaringName, method.name(), method.descriptor(),
+                                bindingName.toString(), ActiveMutant.ON_METHOD), switchability(method, bindingName));
                     } else if (declaring.hasDeclaredAnnotation(bindingName)
                             || beanClass.hasDeclaredAnnotation(bindingName)) {
-                        discovered.add(new Mutant(declaringName, "", "", bindingName.toString(),
-                                ActiveMutant.ON_CLASS));
+                        mutants.put(new Mutant(declaringName, "", "", bindingName.toString(),
+                                ActiveMutant.ON_CLASS), Switchability.SWITCHABLE);
                     }
                 }
             }
         }
-        List<Mutant> sorted = new ArrayList<>(discovered);
-        sorted.sort(MutantDiscovery.STABLE_ORDER);
-        Map<Mutant, Switchability> mutants = new LinkedHashMap<>();
-        for (Mutant mutant : sorted) {
-            mutants.put(mutant, Switchability.SWITCHABLE);
-        }
         return mutants;
+    }
+
+    /**
+     * The binding of the class applies once the one of the method is gone. The interceptors were chosen for the
+     * values of the one of the method, so a class that has other values cannot take its place at run time.
+     */
+    private static Switchability switchability(MethodInfo method, DotName binding) {
+        AnnotationInstance ofTheClass = method.declaringClass().declaredAnnotation(binding);
+        return ofTheClass == null || ofTheClass.equivalentTo(method.declaredAnnotation(binding))
+                ? Switchability.SWITCHABLE
+                : Switchability.SAME_KIND_ON_CLASS;
     }
 }

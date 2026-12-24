@@ -84,7 +84,7 @@ public class SwitchableInterceptorBindingTest {
     }
 
     @Test
-    void classBindingSkipsInheritedMethodsButNotOwnMethodDeclaration() {
+    void theBindingOfTheClassAndTheOneOfTheMethodApplyWithoutEachOther() {
         assertThat(classLevelBean.inheritedAction()).isEqualTo("inherited");
         assertThat(classLevelBean.ownAction()).isEqualTo("own");
         assertThat(auditLog.entries()).containsExactly("inheritedAction", "ownAction");
@@ -103,7 +103,7 @@ public class SwitchableInterceptorBindingTest {
 
         assertThat(classLevelBean.inheritedAction()).isEqualTo("inherited");
         assertThat(classLevelBean.ownAction()).isEqualTo("own");
-        assertThat(auditLog.entries()).containsExactly("inheritedAction");
+        assertThat(auditLog.entries()).containsExactly("inheritedAction", "ownAction");
     }
 
     @Test

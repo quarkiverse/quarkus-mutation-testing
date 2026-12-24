@@ -79,6 +79,7 @@ final class DotNames {
 
     static final DotName MICROMETER_COUNTED = DotName.createSimple("io.micrometer.core.annotation.Counted");
     static final DotName MICROMETER_TIMED = DotName.createSimple("io.micrometer.core.annotation.Timed");
+    static final DotName MICROMETER_OBSERVED = DotName.createSimple("io.micrometer.observation.annotation.Observed");
     static final DotName MP_METRICS_COUNTED = DotName.createSimple("org.eclipse.microprofile.metrics.annotation.Counted");
     static final DotName MP_METRICS_TIMED = DotName.createSimple("org.eclipse.microprofile.metrics.annotation.Timed");
     static final DotName MP_METRICS_SIMPLY_TIMED = DotName
