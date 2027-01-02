@@ -222,9 +222,11 @@ class PitXmlReportTest {
                 survived(new Mutant(SERVICE, "code", "()Ljava/lang/String;", OrderCode.class.getName(),
                         ActiveMutant.ON_METHOD)),
                 survived(new Mutant(SERVICE, "code", "()Ljava/lang/String;", OrderCode.List.class.getName(),
+                        ActiveMutant.ON_METHOD)),
+                survived(new Mutant(SERVICE, "code", "()Ljava/lang/String;", OrderCodes.class.getName(),
                         ActiveMutant.ON_METHOD)));
 
-        assertThat(PitXmlReport.lines(entries, List.of(), List.of()).subList(2, 7))
+        assertThat(PitXmlReport.lines(entries, List.of(), List.of()).subList(2, 8))
                 .allSatisfy(line -> assertThat(line).contains("<mutator>RemoveValidationAnnotation</mutator>"));
     }
 
@@ -281,5 +283,11 @@ class PitXmlReportTest {
 
             OrderCode[] value();
         }
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @interface OrderCodes {
+
+        OrderCode[] value();
     }
 }

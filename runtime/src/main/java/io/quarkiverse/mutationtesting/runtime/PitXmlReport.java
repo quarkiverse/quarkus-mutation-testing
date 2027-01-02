@@ -141,17 +141,31 @@ public final class PitXmlReport {
      * The report is written by the JVM of the tests, which has the classes of the application.
      */
     private static boolean isConstraint(String annotation) {
-        String name = annotation.endsWith("$List") ? annotation.substring(0, annotation.length() - "$List".length())
-                : annotation;
         try {
-            Class<?> type = Class.forName(name, false, Thread.currentThread().getContextClassLoader());
-            for (Annotation meta : type.getAnnotations()) {
-                if ("jakarta.validation.Constraint".equals(meta.annotationType().getName())) {
-                    return true;
-                }
-            }
+            Class<?> type = Class.forName(annotation, false, Thread.currentThread().getContextClassLoader());
+            return hasConstraint(type) || isContainerOfAConstraint(type);
         } catch (ClassNotFoundException | LinkageError e) {
             return false;
+        }
+    }
+
+    /**
+     * The container of a repeated constraint can have any name, but its {@code value()} returns the constraints.
+     */
+    private static boolean isContainerOfAConstraint(Class<?> type) {
+        try {
+            Class<?> value = type.getDeclaredMethod("value").getReturnType();
+            return value.isArray() && hasConstraint(value.getComponentType());
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
+    }
+
+    private static boolean hasConstraint(Class<?> type) {
+        for (Annotation meta : type.getAnnotations()) {
+            if ("jakarta.validation.Constraint".equals(meta.annotationType().getName())) {
+                return true;
+            }
         }
         return false;
     }
