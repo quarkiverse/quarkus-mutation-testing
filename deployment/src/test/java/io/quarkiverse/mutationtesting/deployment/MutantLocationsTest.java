@@ -58,6 +58,51 @@ class MutantLocationsTest {
     }
 
     @Test
+    void aCallWithTheSameNameDoesNotHideTheAnnotationOfTheMethod() {
+        List<String> source = """
+                    @RolesAllowed("admin")
+                    public List<String> list() {
+                        return service.list();
+                    }
+                """.lines().toList();
+
+        assertThat(MutantLocations.of(source, mutant("list", "jakarta.annotation.security.RolesAllowed",
+                ActiveMutant.ON_METHOD), 3)).isEqualTo(new Span(1, 5, 1, 27));
+    }
+
+    @Test
+    void aCallWithTheSameNameDoesNotHideTheAnnotationOfAParameter() {
+        List<String> source = """
+                    public String create(@Valid Customer customer) {
+                        return service.create(customer);
+                    }
+                """.lines().toList();
+
+        assertThat(MutantLocations.of(source, mutant("create", "jakarta.validation.Valid", 0), 2))
+                .isEqualTo(new Span(1, 26, 1, 32));
+    }
+
+    @Test
+    void aMethodWrittenOnOneLineIsFoundEvenAfterAnOverload() {
+        List<String> source = List.of("String ping(int i) { return \"pong\"; }",
+                "@Logged",
+                "String ping() { return ping(0); }");
+
+        assertThat(MutantLocations.of(source, mutant("ping", "Logged", ActiveMutant.ON_METHOD), 3))
+                .isEqualTo(new Span(2, 1, 2, 8));
+    }
+
+    @Test
+    void aKotlinMethodWithAnExpressionBodyIsFoundAfterAnOverload() {
+        List<String> source = List.of("fun ping(i: Int) = \"pong\"",
+                "@Logged",
+                "fun ping() = ping(0)");
+
+        assertThat(MutantLocations.of(source, mutant("ping", "Logged", ActiveMutant.ON_METHOD), 3))
+                .isEqualTo(new Span(2, 1, 2, 8));
+    }
+
+    @Test
     void theAnnotationOfAnotherMemberIsNotTakenForTheOneOfTheMethod() {
         assertThat(MutantLocations.of(SOURCE, mutant("audit", "jakarta.validation.constraints.NotBlank",
                 ActiveMutant.ON_METHOD), 11)).as("the line that declares the method").isEqualTo(new Span(10, 5, 10, 26));
