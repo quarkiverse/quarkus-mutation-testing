@@ -1,6 +1,7 @@
 package io.quarkiverse.mutationtesting.runtime;
 
 import java.io.IOException;
+import java.lang.annotation.Annotation;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -118,13 +119,55 @@ public final class PitXmlReport {
         if (annotation.startsWith("jakarta.transaction.")) {
             return "RemoveTransactionAnnotation";
         }
-        if (annotation.startsWith("jakarta.validation.")) {
+        if (annotation.startsWith("jakarta.validation.") || isOnAValidatedPlace(mutant) || isConstraint(annotation)) {
             return "RemoveValidationAnnotation";
         }
         if (annotation.startsWith("jakarta.annotation.security.") || annotation.startsWith("io.quarkus.security.")) {
             return "RemoveSecurityAnnotation";
         }
         return "RemoveInterceptorBinding";
+    }
+
+    /**
+     * Only {@code @Valid} and constraints are mutated on a parameter, a field or a type argument.
+     */
+    private static boolean isOnAValidatedPlace(Mutant mutant) {
+        return mutant.parameterIndex() >= 0 || mutant.parameterIndex() == ActiveMutant.ON_FIELD
+                || !TypeArguments.indexesOf(mutant.annotation()).isEmpty();
+    }
+
+    /**
+     * A constraint on a return value has the place of an interceptor binding, so the annotation itself is asked.
+     * The report is written by the JVM of the tests, which has the classes of the application.
+     */
+    private static boolean isConstraint(String annotation) {
+        try {
+            Class<?> type = Class.forName(annotation, false, Thread.currentThread().getContextClassLoader());
+            return hasConstraint(type) || isContainerOfAConstraint(type);
+        } catch (ClassNotFoundException | LinkageError e) {
+            return false;
+        }
+    }
+
+    /**
+     * The container of a repeated constraint can have any name, but its {@code value()} returns the constraints.
+     */
+    private static boolean isContainerOfAConstraint(Class<?> type) {
+        try {
+            Class<?> value = type.getDeclaredMethod("value").getReturnType();
+            return value.isArray() && hasConstraint(value.getComponentType());
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
+    }
+
+    private static boolean hasConstraint(Class<?> type) {
+        for (Annotation meta : type.getAnnotations()) {
+            if ("jakarta.validation.Constraint".equals(meta.annotationType().getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static String description(Mutant mutant) {
