@@ -34,6 +34,10 @@ final class MutantLocations {
 
     private static final Pattern STRING = Pattern.compile("\"(?:\\\\.|[^\"\\\\])*\"");
 
+    // On a one-line declaration the parameter list is followed by the body, possibly after
+    // a throws clause in Java or a return type in Kotlin.
+    private static final Pattern METHOD_BODY = Pattern.compile("\\)\\s*(?:throws\\b|:|\\{|=)");
+
     /**
      * From the first character to the one after the last, both counted from 1.
      */
@@ -243,7 +247,10 @@ final class MutantLocations {
     private static int declarationOfTheMethod(List<String> source, String methodName, int firstBodyLine) {
         Pattern name = Pattern.compile("\\b" + Pattern.quote(methodName) + "\\s*\\(");
         for (int line = firstBodyLine; line >= 1 && line > firstBodyLine - LINES_OF_A_DECLARATION; line--) {
-            if (name.matcher(source.get(line - 1)).find()) {
+            String text = source.get(line - 1);
+            Matcher match = name.matcher(text);
+            // The first statement can be a call to a method of the same name.
+            if (match.find() && (line < firstBodyLine || METHOD_BODY.matcher(text).find(match.end()))) {
                 return line;
             }
         }
